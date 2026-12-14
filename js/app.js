@@ -11,23 +11,32 @@
     custom: { base: '', model: '' }
   };
   function load(k, d) { try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch (e) { return d; } }
-  var settings = load(LS, { provider: 'xai', base: PROVIDERS.xai.base, model: PROVIDERS.xai.model, key: '', tdKey: '', balance: 10000, riskPct: 0.5 });
+  var settings = load(LS, { provider: 'xai', base: PROVIDERS.xai.base, model: PROVIDERS.xai.model, key: '', tdKey: '', balance: 10000, riskPct: 0.5, alertMin: 70 });
   var prefs = load(PREF, { symbol: 'PAXGUSDT', tf: '15m', strategy: 'auto' });
-  var state = { candles: [], drawn: null, analysis: null, unsub: null, history: [], loading: false, busy: false };
+  (function () { // deep link from alerts: ?s=PAXGUSDT&tf=15m&strategy=qmbuy
+    try {
+      var q = new URLSearchParams(location.search);
+      if (q.get('s') && D.SYMBOLS.some(function (x) { return x.id === q.get('s'); })) prefs.symbol = q.get('s');
+      if (q.get('tf') && D.TF[q.get('tf')]) prefs.tf = q.get('tf');
+      if (q.get('strategy') && (q.get('strategy') === 'auto' || E.STRATEGIES.some(function (x) { return x.id === q.get('strategy'); }))) prefs.strategy = q.get('strategy');
+    } catch (e) { }
+  })();
+  if (!D.TF[prefs.tf]) prefs.tf = '15m';
+  var state = { candles: [], drawn: null, analysis: null, unsub: null, history: [], loading: false, busy: false, loadSeq: 0, alerted: {} };
   var view;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function md(s) {
     return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)\s*[-*] (.+)/g, '$1&bull; $2').replace(/(^|\n)#{1,4} (.+)/g, '$1<b>$2</b>').replace(/\n/g, '<br>');
   }
-  function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 4500); }
+  function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad === 'good' ? ' good' : bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 4500); }
   function dp() { return state.candles.length ? E.decimals(state.candles[state.candles.length - 1].close) : 2; }
   function f(v) { return isFinite(v) ? Number(v).toFixed(dp()) : '-'; }
   function tfSec() { return D.TF[prefs.tf].sec; }
   function savePrefs() { localStorage.setItem(PREF, JSON.stringify(prefs)); }
 
-  var SHORT = { auto: 'Auto', sr: 'S/R', sd: 'Supply/Demand', smc: 'SMC', fvg: 'FVG', sweep: 'Sweep', ema: 'EMA', breakout: 'Breakout', fib: 'Fib', rsi: 'RSI Div', session: 'Session' };
-  var SYMSHORT = { PAXGUSDT: 'Gold \u00b7 PAXG', BTCUSDT: 'BTC/USDT', ETHUSDT: 'ETH/USDT', SOLUSDT: 'SOL/USDT' };
+  var SHORT = { auto: 'Auto', sr: 'S/R', sd: 'Supply/Demand', smc: 'SMC', fvg: 'FVG', sweep: 'Sweep', ema: 'EMA', breakout: 'Breakout', fib: 'Fib', rsi: 'RSI Div', qmbuy: 'QM Buy', qmsell: 'QM Sell', qmtr: 'QM TR', trendline: 'Trendline', session: 'Session' };
+  var SYMSHORT = { PAXGUSDT: 'GOLD \u00b7 PAXG', BTCUSDT: 'BTC/USDT', ETHUSDT: 'ETH/USDT', SOLUSDT: 'SOL/USDT' };
   function updSym() { var s = D.sym(prefs.symbol); $('symShort').textContent = SYMSHORT[s.id] || s.id; $('symbol').title = s.label; }
   function markChips(id) { Array.prototype.forEach.call($('stratChips').children, function (b) { var on = b.dataset.id === id; b.classList.toggle('on', on); if (on) { var p = b.parentNode; p.scrollLeft = Math.max(0, b.offsetLeft - p.clientWidth / 2 + b.offsetWidth / 2); } }); }
   function showTab(name) {
@@ -73,36 +82,67 @@
   }
 
   // ---------- market ----------
+  function hms(t) { var d = new Date((t + 8 * 3600) * 1000); var p = function (x) { return (x < 10 ? '0' : '') + x; }; return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()); }
+  function setFeed(kind, text) { $('liveDot').className = 'dot ' + (kind || ''); $('feedTxt').textContent = text; }
+  function overlay(kind, msg) {
+    $('chartLoad').classList.toggle('hide', kind !== 'load'); if (kind === 'load') $('loadTxt').textContent = msg || 'Loading market data';
+    $('chartErr').hidden = kind !== 'err'; if (kind === 'err') $('errTxt').textContent = msg || '';
+  }
   async function loadMarket() {
     if (state.unsub) { state.unsub(); state.unsub = null; }
-    var s = D.sym(prefs.symbol);
-    setStatus('Loading ' + s.label + ' ' + prefs.tf + '...');
-    state.loading = true;
+    var s = D.sym(prefs.symbol), seq = ++state.loadSeq;
+    overlay('load', 'Loading ' + (SYMSHORT[s.id] || s.id) + ' \u00b7 ' + prefs.tf);
+    setFeed('warn', 'LOADING'); setStatus(''); state.loading = true;
+    $('srcLbl').textContent = (s.src === 'twelve' ? 'Twelve Data' : 'Binance') + ' \u00b7 ' + s.id + (s.id === 'PAXGUSDT' ? ' (XAUUSD proxy)' : '');
     try {
       var c = await D.history(prefs.symbol, prefs.tf, { tdKey: settings.tdKey });
+      if (seq !== state.loadSeq) return;
       if (!c.length) throw new Error('No candles returned');
       state.candles = c;
       view.setCandles(c, tfSec(), dp());
-      updatePrice();
+      updatePrice(); overlay(null);
       analyze(prefs.strategy, true);
-      state.unsub = D.subscribe(prefs.symbol, prefs.tf, onBar, { tdKey: settings.tdKey, onStatus: function (m) { setStatus(s.label + ' ' + prefs.tf + ' - ' + m); } });
-      setStatus(s.label + ' ' + prefs.tf + ' - ' + c.length + ' candles');
+      $('updLbl').textContent = hms(Math.floor(Date.now() / 1000)) + ' MYT'; $('barsLbl').textContent = c.length + ' bars \u00b7 ' + prefs.tf;
+      setFeed(s.src === 'twelve' ? 'poll' : 'warn', s.src === 'twelve' ? 'POLLING' : 'CONNECTING');
+      state.unsub = D.subscribe(prefs.symbol, prefs.tf, onBar, { tdKey: settings.tdKey, onStatus: function (m) {
+        if (seq !== state.loadSeq) return;
+        if (m === 'live') setFeed('live', 'LIVE'); else if (/reconnect/.test(m)) setFeed('warn', 'RECONNECTING'); else if (/error/.test(m)) { setFeed('err', 'FEED ERROR'); setStatus(m, true); } else setFeed('poll', 'DELAYED \u00b7 POLL');
+      } });
     } catch (e) {
-      setStatus('Data error: ' + e.message, true); toast(e.message, true);
+      if (seq !== state.loadSeq) return;
+      setFeed('err', 'OFFLINE'); setStatus(e.message, true);
+      overlay('err', e.message + (s.src === 'twelve' && !settings.tdKey ? ' Add the key in Settings.' : ''));
       if (s.src === 'twelve' && !settings.tdKey) openSettings();
-    } finally { state.loading = false; }
+    } finally { if (seq === state.loadSeq) state.loading = false; }
   }
   function onBar(bar, closed) {
     var isNew = view.updateBar(bar);
     state.candles = view.candles;
     updatePrice();
-    if ((isNew || closed) && state.drawn && state.drawn.source === 'engine' && !state.busy) analyze(state.drawn.id, true);
+    $('updLbl').textContent = hms(Math.floor(Date.now() / 1000)) + ' MYT';
+    if ((isNew || closed) && state.drawn && state.drawn.source === 'engine' && !state.busy) { var a = analyze(state.drawn.id, true); if (a) checkAlert(a); }
+  }
+  function alertKey(p) { var atr = (state.analysis && state.analysis.context && state.analysis.context.atr) || 1; return p.strategy + '|' + p.direction + '|' + Math.round(p.sl / (atr * 0.5)); }
+  function checkAlert(a) {
+    var p = a.plan; if (!p || p.status !== 'active' || p.confidence < (settings.alertMin || 70)) return;
+    var k = prefs.symbol + '|' + prefs.tf + '|' + alertKey(p); if (state.alerted[k]) return; state.alerted[k] = Date.now();
+    var side = p.direction === 'long' ? 'BUY' : 'SELL', title = side + ' ' + (SYMSHORT[prefs.symbol] || prefs.symbol) + ' \u00b7 ' + (p.strategyName || a.name);
+    var body = 'Entry ' + f(p.entry) + '  SL ' + f(p.sl) + '  TP ' + p.tp.map(f).join(' / ') + '  R:R ' + p.rr + '  ' + p.confidence + '%';
+    toast(title + ' \u2014 ' + body, 'good');
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        var opts = { body: body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: k, data: { url: location.href } };
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (r) { r.showNotification(title, opts); }).catch(function () { new Notification(title, opts); });
+        else new Notification(title, opts);
+      }
+    } catch (e) { }
   }
   function updatePrice() {
     var c = state.candles, n = c.length; if (!n) return;
     var last = c[n - 1], ref = c[Math.max(0, n - 1 - Math.round(86400 / tfSec()))] || c[0], ch = (last.close - ref.open) / ref.open * 100;
-    $('price').innerHTML = '<span class="pv">' + f(last.close) + '</span><span class="chg ' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '\u25B2 +' : '\u25BC ') + ch.toFixed(2) + '%</span>';
+    $('price').innerHTML = '<span class="pv">' + f(last.close) + '</span><span class="chg ' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '+' : '') + ch.toFixed(2) + '% 24h</span>';
     $('price').title = window.fmtMYT(last.time, true) + ' MYT';
+    document.title = f(last.close) + ' \u00b7 ' + (SYMSHORT[prefs.symbol] || prefs.symbol) + ' \u00b7 AI Desk';
   }
   function setStatus(m, bad) { var s = $('status'); s.textContent = m; s.className = bad ? 'bad' : ''; }
 
@@ -117,43 +157,48 @@
       return a;
     } catch (e) { toast('Engine error: ' + e.message, true); return null; }
   }
-  function lotText(p) {
-    var s = D.sym(prefs.symbol); if (!p || !s.gold || !isFinite(p.entry) || !isFinite(p.sl)) return '';
-    var riskUsd = settings.balance * settings.riskPct / 100, dist = Math.abs(p.entry - p.sl); if (!dist) return '';
-    var lots = riskUsd / (dist * 100);
-    return '<div class="lot">Size for ' + settings.riskPct + '% risk ($' + riskUsd.toFixed(0) + '): <b>' + (Math.floor(lots * 100) / 100).toFixed(2) + ' lots</b> &middot; SL ' + dist.toFixed(2) + '</div>';
+  function lots(p) {
+    var s = D.sym(prefs.symbol); if (!p || !s.gold || !isFinite(p.entry) || !isFinite(p.sl)) return null;
+    var dist = Math.abs(p.entry - p.sl); if (!dist) return null;
+    return (Math.floor(settings.balance * settings.riskPct / 100 / (dist * 100) * 100) / 100).toFixed(2);
   }
   function planHtml(p, title, a) {
-    if (!p) return '<div class="plan none"><div class="ph"><div><div class="dir neutral">NO TRADE</div><div class="ot">' + esc(title || '') + '</div></div></div><p class="muted">Nothing valid right now. The zones on the chart are where to watch for a reaction - wait for price to reach one.</p></div>';
-    var long = p.direction === 'long', risk = Math.abs(p.entry - p.sl);
-    var h = '<div class="plan ' + (long ? 'long' : 'short') + '"><div class="ph"><div><div class="dir">' + (long ? 'BUY' : 'SELL') + '</div><div class="ot">' + esc(p.orderType || p.status || '') + ' &middot; ' + esc(title || '') + '</div></div>';
-    if (p.confidence != null) h += '<div class="ring" style="--p:' + Math.min(100, p.confidence) + '" title="Confidence"><span>' + p.confidence + '<small>%</small></span></div>';
-    h += '</div><div class="grid">';
-    h += '<div class="tile e"><label>Entry</label><b>' + f(p.entry) + '</b></div><div class="tile s"><label>Stop loss</label><b>' + f(p.sl) + '</b></div><div class="tile"><label>R:R</label><b>' + (p.rr != null ? p.rr : '-') + '</b></div>';
-    (p.tp || []).forEach(function (t, i) { var rr = risk ? Math.abs(t - p.entry) / risk : NaN; h += '<div class="tile t"><label>TP' + (i + 1) + '</label><b>' + f(t) + '</b><em>' + (isFinite(rr) ? rr.toFixed(1) + 'R' : '') + '</em></div>'; });
-    h += '</div>' + lotText(p);
+    if (!p) return '<div class="plan none"><div class="ph"><span class="side">NO TRADE</span><div class="pmeta"><div class="pname">' + esc(title || '') + '</div><div class="ptype">Waiting for a valid trigger</div></div></div><p class="pbody">No valid setup for this strategy right now. Its zones stay on the chart so you can wait for price to react there.</p>' + (a && a.desc ? '<details class="why"><summary>How this strategy works</summary><p class="muted small">' + esc(a.desc) + '</p></details>' : '') + '</div>';
+    var long = p.direction === 'long', risk = Math.abs(p.entry - p.sl), L = lots(p);
+    var h = '<div class="plan ' + (long ? 'long' : 'short') + '"><div class="ph"><span class="side">' + (long ? 'BUY' : 'SELL') + '</span><div class="pmeta"><div class="pname">' + esc(title || '') + '</div><div class="ptype">' + esc((p.orderType || '') + ' \u00b7 ' + (p.status || '')) + '</div></div>';
+    if (p.confidence != null) h += '<div class="conf"><div class="cv">' + p.confidence + '<span>%</span></div><div class="cbar"><i style="width:' + Math.min(100, p.confidence) + '%"></i></div><div class="cl">' + (a && a.id === 'auto' ? 'AUTO SCORE' : 'CONFIDENCE') + '</div></div>';
+    h += '</div><table class="lv"><tr class="e"><th>Entry</th><td>' + f(p.entry) + '</td><td class="r">0R</td></tr><tr class="s"><th>Stop loss</th><td>' + f(p.sl) + '</td><td class="r">-1.0R</td></tr>';
+    (p.tp || []).forEach(function (t, i) { var rr = risk ? Math.abs(t - p.entry) / risk : NaN; h += '<tr class="t"><th>TP' + (i + 1) + '</th><td>' + f(t) + '</td><td class="r">' + (isFinite(rr) ? '+' + rr.toFixed(1) + 'R' : '') + '</td></tr>'; });
+    h += '</table><div class="kv"><span><label>R:R (TP2)</label><b>' + (p.rr != null ? p.rr : '-') + '</b></span><span><label>Risk</label><b>' + f(risk) + '</b></span><span><label>' + (L ? 'Size ' + settings.riskPct + '%' : 'Status') + '</label><b>' + (L ? L + ' lot' : esc(p.status || '-')) + '</b></span></div>';
     var why = (p.reasons || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
     var extra = a && a.desc ? '<p class="muted small">' + esc(a.desc) + '</p>' : '';
     if (why || extra) h += '<details class="why"><summary>Why this setup</summary>' + (why ? '<ul>' + why + '</ul>' : '') + extra + '</details>';
     return h + '</div>';
   }
+  function legend(a) {
+    var el = $('chartLegend'); if (!a) { el.innerHTML = ''; return; }
+    var nm = a.source === 'ai' ? 'AI analysis' : (a.plan && a.plan.strategyName) || a.name, p = a.plan;
+    el.innerHTML = '<b>' + esc(SYMSHORT[prefs.symbol] || prefs.symbol) + '</b><span>' + prefs.tf + '</span><span class="tag' + (p ? ' ' + p.direction : '') + '">' + esc(nm) + (a.id === 'auto' ? ' \u00b7 AUTO' : '') + (p ? ' \u00b7 ' + (p.direction === 'long' ? 'BUY' : 'SELL') : '') + '</span>';
+  }
   function renderPlan(a) {
-    if (!a) { $('planCard').innerHTML = '<div class="plan none"><div class="ph"><div><div class="dir neutral">CLEARED</div><div class="ot">Chart drawings removed</div></div></div><p class="muted">Press Analyze or ask the AI to draw again.</p></div>'; markChips(null); renderStrats(); return; }
-    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? 'Auto: ' + (a.bestName || 'no setup') : a.name);
+    legend(a);
+    if (!a) { $('planCard').innerHTML = '<div class="plan none"><div class="ph"><span class="side">CLEARED</span><div class="pmeta"><div class="pname">Chart drawings removed</div><div class="ptype">Press Analyze or pick a strategy</div></div></div></div>'; markChips(null); renderStrats(); return; }
+    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? (a.plan ? a.plan.strategyName + ' (Auto pick)' : 'Auto: no setup') : a.name);
     markChips(a.source === 'ai' ? null : a.id);
-    var chips = a.context ? '<div class="stats"><span>Trend <b class="' + (a.context.trend === 'up' ? 'up' : a.context.trend === 'down' ? 'dn' : '') + '">' + a.context.trend + '</b></span><span>ATR <b>' + a.context.atr + '</b></span><span>RSI <b>' + (a.context.rsi == null ? '-' : a.context.rsi) + '</b></span></div>' : '';
+    var ctx = a.context;
+    var chips = ctx ? '<div class="stats"><span>Trend<b class="' + (ctx.trend === 'up' ? 'up' : ctx.trend === 'down' ? 'dn' : '') + '">' + ctx.trend + '</b></span><span>ATR 14<b>' + ctx.atr + '</b></span><span>RSI 14<b>' + (ctx.rsi == null ? '-' : ctx.rsi) + '</b></span></div>' : '';
     $('planCard').innerHTML = planHtml(a.plan, title, a) + chips + (a.note ? '<p class="muted small note">' + esc(a.note) + '</p>' : '');
     renderStrats();
   }
   function renderStrats() {
     var list = state.list || [];
-    if (!list.length) { $('stratList').innerHTML = '<p class="muted small">Load a chart to compare strategies.</p>'; return; }
+    if (!list.length) { $('stratList').innerHTML = '<p class="muted small hint">Load a chart to compare strategies.</p>'; return; }
     var cur = state.drawn && state.drawn.source !== 'ai' ? state.drawn.id : null;
     $('stratList').innerHTML = list.map(function (r) {
-      var p = r.plan, on = r.id === cur ? ' on' : '', star = r.id === state.best ? '<i class="star" title="Best confluence">&#9733;</i>' : '';
-      if (!p) return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + esc(r.name) + '</span><span class="none">' + esc((r.note || 'no setup').slice(0, 34)) + '</span></button>';
+      var p = r.plan, on = r.id === cur ? ' on' : '', star = r.id === state.best ? '<i class="star" title="Auto pick">\u2605</i>' : '';
+      if (!p) return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + esc(r.name) + '</span><span class="none">' + esc((r.note || 'no setup').slice(0, 30)) + '</span></button>';
       var l = p.direction === 'long';
-      return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + star + esc(r.name) + '</span><span class="badge ' + (l ? 'long' : 'short') + '">' + (l ? 'BUY' : 'SELL') + '</span><span class="sc">' + (r.score || p.confidence) + '%</span><span class="sr">' + p.rr + 'R</span></button>';
+      return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + star + esc(r.name) + '</span><span class="sd ' + (l ? 'long' : 'short') + '">' + (l ? 'BUY' : 'SELL') + '</span><span class="sc">' + p.confidence + '%</span><span class="sr">' + p.rr + '</span></button>';
     }).join('');
     Array.prototype.forEach.call($('stratList').querySelectorAll('.srow'), function (b) { b.onclick = function () { prefs.strategy = b.dataset.id; savePrefs(); analyze(b.dataset.id); showTab('plan'); toChart(); }; });
   }
@@ -268,22 +313,37 @@
 
   // ---------- settings ----------
   function openSettings() {
-    var dlg = $('settingsDlg');
+    var dlg = $('settingsDlg'), topic = (window.ATD_CONFIG && window.ATD_CONFIG.ntfyTopic) || '';
     $('setProvider').value = settings.provider; $('setBase').value = settings.base; $('setModel').value = settings.model;
-    $('setKey').value = settings.key; $('setTd').value = settings.tdKey; $('setBal').value = settings.balance; $('setRisk').value = settings.riskPct;
+    $('setKey').value = settings.key; $('setTd').value = settings.tdKey; $('setBal').value = settings.balance; $('setRisk').value = settings.riskPct; $('setAlertMin').value = settings.alertMin || 70;
+    $('ntfyTopic').textContent = topic || 'not configured'; $('ntfyLink').href = 'https://ntfy.sh/' + encodeURIComponent(topic);
     $('setProvider').onchange = function () { var p = PROVIDERS[$('setProvider').value]; if (p.base) { $('setBase').value = p.base; $('setModel').value = p.model; } };
-    dlg.showModal();
+    updNotifBtn();
+    if (!dlg.open) dlg.showModal();
+  }
+  function updNotifBtn() {
+    var b = $('notifBtn');
+    if (!('Notification' in window)) { b.textContent = 'Not supported here'; b.disabled = true; return; }
+    b.disabled = Notification.permission === 'denied';
+    b.textContent = Notification.permission === 'granted' ? 'Enabled \u2713' : Notification.permission === 'denied' ? 'Blocked in browser' : 'Enable';
   }
   function initSettings() {
     $('setSave').onclick = function (e) {
       e.preventDefault();
       var tdChanged = settings.tdKey !== $('setTd').value.trim();
-      settings = { provider: $('setProvider').value, base: $('setBase').value.trim() || PROVIDERS.xai.base, model: $('setModel').value.trim() || PROVIDERS.xai.model, key: $('setKey').value.trim(), tdKey: $('setTd').value.trim(), balance: +$('setBal').value || 10000, riskPct: +$('setRisk').value || 0.5 };
-      localStorage.setItem(LS, JSON.stringify(settings)); $('settingsDlg').close(); updateMode(); toast('Settings saved on this device only');
+      settings = { provider: $('setProvider').value, base: $('setBase').value.trim() || PROVIDERS.xai.base, model: $('setModel').value.trim() || PROVIDERS.xai.model, key: $('setKey').value.trim(), tdKey: $('setTd').value.trim(), balance: +$('setBal').value || 10000, riskPct: +$('setRisk').value || 0.5, alertMin: Math.max(40, Math.min(90, +$('setAlertMin').value || 70)) };
+      localStorage.setItem(LS, JSON.stringify(settings)); $('settingsDlg').close(); updateMode(); toast('Settings saved on this device', 'good');
       if (tdChanged && D.sym(prefs.symbol).src === 'twelve') loadMarket(); else if (state.drawn) renderPlan(state.drawn);
     };
     $('setClear').onclick = function (e) { e.preventDefault(); settings.key = ''; settings.tdKey = ''; localStorage.setItem(LS, JSON.stringify(settings)); $('setKey').value = ''; $('setTd').value = ''; updateMode(); toast('Keys removed'); };
     $('setClose').onclick = function (e) { e.preventDefault(); $('settingsDlg').close(); };
+    $('setX').onclick = function (e) { e.preventDefault(); $('settingsDlg').close(); };
+    $('copyTopic').onclick = function (e) { e.preventDefault(); var t = $('ntfyTopic').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Topic copied', 'good'); }, function () { toast('Copy failed - long-press the topic to copy', true); }); };
+    $('notifBtn').onclick = function (e) {
+      e.preventDefault();
+      if (!('Notification' in window)) return;
+      Notification.requestPermission().then(function (p) { updNotifBtn(); if (p === 'granted') toast('Notifications enabled', 'good'); else toast('Notifications not allowed', true); });
+    };
   }
 
   // ---------- export ----------
@@ -292,7 +352,7 @@
     if (!a || !state.candles.length) { toast('Analyze first, then export', true); return; }
     var c = state.candles, s = D.sym(prefs.symbol);
     var code = window.Pine.generate({ symbol: prefs.symbol, label: s.label, tf: prefs.tf, analysis: a, lastTime: c[c.length - 1].time, tfSec: tfSec(), offset: 0 });
-    $('pineCode').value = code;
+    $('pineCode').value = code; $('pineMeta').textContent = code.split('\n').length + ' lines \u00b7 ' + ((a.plan && a.plan.strategyName) || a.name || '') ;
     $('pineNote').textContent = s.id === 'PAXGUSDT' ? 'These levels come from PAXG. If your TradingView chart is XAUUSD (e.g. OANDA/FTMO), compare the current price on both and type the difference into the indicator "Price offset" input.' : '';
     $('exportDlg').showModal();
   }
@@ -301,17 +361,56 @@
       e.preventDefault();
       var ta = $('pineCode');
       try { await navigator.clipboard.writeText(ta.value); } catch (err) { ta.select(); document.execCommand('copy'); }
-      toast('Pine Script copied - paste it into TradingView Pine Editor');
+      toast('Pine Script copied - paste it into TradingView Pine Editor', 'good');
     };
     $('closeExport').onclick = function (e) { e.preventDefault(); $('exportDlg').close(); };
+    $('exportX').onclick = function (e) { e.preventDefault(); $('exportDlg').close(); };
+  }
+
+  // ---------- keyboard, install hint, service worker ----------
+  function initKeys() {
+    var order = ['auto'].concat(E.STRATEGIES.map(function (x) { return x.id; })), tfk = Object.keys(D.TF);
+    function pick(id) { prefs.strategy = id; savePrefs(); analyze(id); showTab('plan'); }
+    $('helpBtn').onclick = function () { $('helpDlg').showModal(); };
+    document.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (document.querySelector('dialog[open]')) return;
+      var k = e.key, hit = true;
+      if (k >= '1' && k <= '6') { var b = $('tfs').querySelector('button[data-tf="' + tfk[+k - 1] + '"]'); if (b) b.click(); }
+      else if (k === '0') pick('auto');
+      else if (k === ']' || k === '[') { var i = order.indexOf(prefs.strategy); i = (i + (k === ']' ? 1 : -1) + order.length) % order.length; pick(order[i]); }
+      else if (k === 'a' || k === 'A') { analyze(prefs.strategy); showTab('plan'); }
+      else if (k === 'e' || k === 'E') openExport();
+      else if (k === 'c' || k === 'C') $('clearBtn').click();
+      else if (k === 's' || k === 'S') openSettings();
+      else if (k === 'p' || k === 'P') showTab('plan');
+      else if (k === 'l' || k === 'L') showTab('strats');
+      else if (k === 'm' || k === 'M') showTab('chat');
+      else if (k === '/') { showTab('chat'); $('chatInput').focus(); }
+      else if (k === '?') $('helpDlg').showModal();
+      else hit = false;
+      if (hit) e.preventDefault();
+    });
+  }
+  function initInstall() {
+    var ua = navigator.userAgent || '', ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var safari = /safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua);
+    var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    if (ios && safari && !standalone && !localStorage.getItem('atd_ios_hint')) setTimeout(function () { $('iosHint').hidden = false; }, 1800);
+    $('iosHintX').onclick = function () { $('iosHint').hidden = true; localStorage.setItem('atd_ios_hint', '1'); };
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
   }
 
   // ---------- boot ----------
   window.addEventListener('DOMContentLoaded', function () {
     if (!window.LightweightCharts) { document.body.insertAdjacentHTML('afterbegin', '<div class="fatal">Chart library failed to load - check your connection and reload.</div>'); return; }
     view = new window.ChartView($('chart'));
-    initControls(); initSettings(); initExport();
-    addMsg('bot', md('Hi Sharvin! Ask me things like **"SMC setup on gold"**, **"where is demand?"**, **"best trade now"** or **"fib golden zone"** - I will draw the zones, entry, SL and TP on the chart. Tap **Export to TradingView** to get the same drawing as Pine Script.'));
+    initControls(); initSettings(); initExport(); initKeys(); initInstall();
+    $('retryBtn').onclick = function () { loadMarket(); };
+    window.addEventListener('online', function () { if (!state.candles.length || $('chartErr').hidden === false) loadMarket(); });
+    addMsg('bot', md('Ask for a setup such as **"QM buy on gold"**, **"SMC order blocks"** or **"best trade now"**. I draw one strategy at a time with entry, SL and TP.'));
     loadMarket();
   });
   window.ATD = { showTab: showTab, state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext };

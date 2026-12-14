@@ -3,7 +3,7 @@
   'use strict';
   function esc(s) { return String(s == null ? '' : s).replace(/\\/g, '/').replace(/"/g, "'").replace(/[\r\n]+/g, ' ').slice(0, 80); }
   function num(v) { var x = Number(v); if (!isFinite(x)) return 'na'; var s = String(Math.round(x * 1e6) / 1e6); return s.indexOf('.') < 0 && s.indexOf('e') < 0 ? s + '.0' : s; }
-  function hex(type) { return (root.Engine && root.Engine.zoneColor) ? root.Engine.zoneColor(type) : '#f59e0b'; }
+  function hex(type) { return (root.Engine && root.Engine.zoneColor) ? root.Engine.zoneColor(type) : '#f0b90b'; }
 
   function generate(o) {
     // o: { symbol, label, tf, analysis:{zones, plan, levels}, lastTime (sec), tfSec, offset }
@@ -38,21 +38,21 @@
     });
     if (plan && isFinite(plan.entry)) {
       var dirTxt = String(plan.direction || '').toUpperCase();
-      pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(plan.entry) + ', color.new(#3b82f6, 0), line.style_solid, "' + esc(dirTxt + ' Entry') + '")');
-      if (isFinite(plan.sl)) pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(plan.sl) + ', color.new(#ef4444, 0), line.style_dashed, "SL")');
+      pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(plan.entry) + ', color.new(#2962ff, 0), line.style_solid, "' + esc(dirTxt + ' Entry') + '")');
+      if (isFinite(plan.sl)) pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(plan.sl) + ', color.new(#ef5350, 0), line.style_dashed, "SL")');
       (plan.tp || []).slice(0, 3).forEach(function (t, i) {
-        if (isFinite(t)) pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(t) + ', color.new(#22c55e, 0), line.style_dotted, "TP' + (i + 1) + '")');
+        if (isFinite(t)) pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(t) + ', color.new(#26a69a, 0), line.style_dotted, "TP' + (i + 1) + '")');
       });
     }
     var sl2 = [];
     (a.lines || []).filter(function (ln) { return ln.pine && ln.data && ln.data.length > 1; }).slice(0, 4).forEach(function (ln) {
       for (var q = 0; q + 1 < ln.data.length; q++) {
         var p1 = ln.data[q], p2 = ln.data[q + 1], ext = ln.extend && q + 2 === ln.data.length;
-        sl2.push('        line.new(' + Math.round(p1.time * 1000) + ', ' + num(p1.value) + ' + off, ' + Math.round(p2.time * 1000) + ', ' + num(p2.value) + ' + off, xloc = xloc.bar_time, extend = ' + (ext ? 'extend.right' : 'extend.none') + ', color = color.new(' + (ln.color || '#d4a017') + ', 0), style = ' + (ln.style === 'dashed' ? 'line.style_dashed' : 'line.style_solid') + ', width = 2)');
+        sl2.push('        line.new(' + Math.round(p1.time * 1000) + ', ' + num(p1.value) + ' + off, ' + Math.round(p2.time * 1000) + ', ' + num(p2.value) + ' + off, xloc = xloc.bar_time, extend = ' + (ext ? 'extend.right' : 'extend.none') + ', color = color.new(' + (ln.color || '#ffa726') + ', 0), style = ' + (ln.style === 'dashed' ? 'line.style_dashed' : 'line.style_solid') + ', width = 2)');
       }
     });
     levels.forEach(function (lv) {
-      fl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(lv.price) + ', color.new(#94a3b8, 0), line.style_dotted, "' + esc(lv.label) + '")');
+      fl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(lv.price) + ', color.new(#787b86, 0), line.style_dotted, "' + esc(lv.label) + '")');
     });
     if (zl.length || pl.length || fl.length || sl2.length) {
       L.push('if barstate.isfirst');

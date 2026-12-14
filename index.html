@@ -3,25 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080c14">
+<meta name="theme-color" content="#0b0e11">
 <meta name="color-scheme" content="dark">
+<meta name="description" content="Strategy engine for gold and crypto: zones, entry, stop loss, take profit, Pine export and alerts.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>AI Trading Desk - zones, entries and TP on live charts</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%93%88</text></svg>">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="AI Desk">
+<title>AI Trading Desk</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://data-api.binance.vision" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <header class="top">
   <div class="h1">
-    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M7 4v3M7 17v3M17 8v3M17 19v2"/><rect x="5" y="7" width="4" height="10" rx="1"/><rect x="15" y="11" width="4" height="8" rx="1"/></svg></span><span class="bname">AI Trading Desk</span></div>
-    <label class="sym" title="Symbol"><span id="symShort">Gold</span><svg class="chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg><select id="symbol" aria-label="Symbol"></select></label>
-    <div id="price" class="price"></div>
-    <button id="settingsBtn" class="icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+    <div class="brand"><img class="logo" src="icons/favicon-32.png" alt="" width="22" height="22"><span class="bname">AI TRADING DESK</span></div>
+    <label class="sym" title="Symbol"><span id="symShort">GOLD · PAXG</span><svg class="chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg><select id="symbol" aria-label="Symbol"></select></label>
+    <div id="price" class="price"><span class="pv">—</span><span class="chg">&nbsp;</span></div>
+    <div class="feed" id="feed"><i id="liveDot" class="dot"></i><span id="feedTxt">CONNECTING</span></div>
+    <button id="settingsBtn" class="icon" title="Settings (S)" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
   </div>
   <div class="h2">
     <div id="tfs" class="seg" role="group" aria-label="Timeframe"></div>
@@ -30,59 +37,111 @@
 </header>
 <main class="layout">
   <section class="chart-col">
-    <div class="chart-wrap"><div id="chart"></div><div id="status"></div></div>
+    <div class="chart-wrap">
+      <div id="chart"></div>
+      <div id="chartLegend" class="legend"></div>
+      <div id="chartLoad" class="overlay"><div class="ov-box"><span class="spin"></span><span id="loadTxt">Loading market data</span></div></div>
+      <div id="chartErr" class="overlay err" hidden><div class="ov-box"><b>Data unavailable</b><span id="errTxt"></span><button id="retryBtn" class="sec">Retry</button></div></div>
+    </div>
     <div class="toolbar">
-      <button id="analyze" class="primary"><svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Analyze</button>
-      <button id="exportBtn" class="sec" title="Export to TradingView (Pine Script)" aria-label="Export to TradingView"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Export to TV</span></button>
-      <button id="clearBtn" class="sec icon-only" title="Clear drawings" aria-label="Clear drawings"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
+      <button id="analyze" class="primary" title="Analyze (A)"><svg viewBox="0 0 24 24"><polyline points="4 17 9 11 13 14 20 6"/><polyline points="15 6 20 6 20 11"/></svg><span>Analyze</span><kbd>A</kbd></button>
+      <button id="exportBtn" class="sec" title="Export to TradingView (E)" aria-label="Export to TradingView"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Pine export</span><kbd>E</kbd></button>
+      <button id="clearBtn" class="sec" title="Clear drawings (C)" aria-label="Clear drawings"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span class="lg">Clear</span><kbd>C</kbd></button>
+      <div class="tb-status"><span id="status"></span></div>
     </div>
   </section>
   <aside class="panel">
-    <div class="tabs" role="tablist"><button data-tab="plan" class="active">Plan</button><button data-tab="strats">Strategies</button><button data-tab="chat">AI Chat</button></div>
-    <div id="tab-plan" class="tab active"><div id="planCard"><div class="plan none"><p class="muted">Loading chart...</p></div></div></div>
-    <div id="tab-strats" class="tab"><p class="muted small hint">Tap a strategy to draw it. &#9733; marks the best confluence.</p><div id="stratList"></div></div>
+    <div class="tabs" role="tablist"><button data-tab="plan" class="active">Plan</button><button data-tab="strats">Strategies</button><button data-tab="chat">Chat</button></div>
+    <div id="tab-plan" class="tab active"><div id="planCard"><div class="skeleton"><i></i><i></i><i></i><i></i></div></div></div>
+    <div id="tab-strats" class="tab"><div class="thead"><span>Strategy</span><span>Side</span><span>Conf</span><span>R:R</span></div><div id="stratList"></div><p class="muted small hint">Tap a row to draw only that strategy. ★ = Auto's pick.</p></div>
     <div id="tab-chat" class="tab chat">
       <div id="chatLog"></div>
       <div id="chips" class="chips"></div>
-      <form id="chatForm"><textarea id="chatInput" rows="1" placeholder="Ask for a setup, e.g. SMC on gold..."></textarea><button class="primary send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></form>
+      <form id="chatForm"><textarea id="chatInput" rows="1" placeholder="Ask for a setup, e.g. QM buy on gold"></textarea><button class="primary send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></form>
       <div id="chatMode" class="muted small"></div>
     </div>
   </aside>
 </main>
-<footer>Strategies can lose - plans are probabilities, not guarantees. Not financial advice. Times in MYT (UTC+8).</footer>
+<footer class="statusbar">
+  <span id="srcLbl">—</span><span class="sep"></span><span>Updated <b id="updLbl">—</b></span><span class="sep"></span><span id="barsLbl">—</span>
+  <span class="grow"></span>
+  <span class="disc">Plans are probabilities, not guarantees. Not financial advice. MYT (UTC+8).</span>
+  <button id="helpBtn" class="kbdhint" title="Keyboard shortcuts">?</button>
+</footer>
+
+<div id="iosHint" class="ioshint" hidden>
+  <div><b>Install AI Desk</b><span>Tap <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> Share, then <b>Add to Home Screen</b>.</span></div>
+  <button id="iosHintX" class="icon" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+</div>
 
 <dialog id="settingsDlg">
   <form method="dialog" class="dlg">
-    <div class="dh"><h3>Settings</h3></div>
-    <p class="muted small">Keys stay in this browser (localStorage) and go only to the provider you pick.</p>
-    <label>AI provider
-      <select id="setProvider"><option value="xai">xAI (Grok)</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible</option></select></label>
-    <label>Base URL <input id="setBase" placeholder="https://api.x.ai/v1" autocomplete="off"></label>
-    <label>Model <input id="setModel" placeholder="grok-4-latest" autocomplete="off"></label>
-    <label>AI API key <input id="setKey" type="password" placeholder="xai-..." autocomplete="off"></label>
-    <label>Twelve Data API key (optional: real XAU/USD + forex) <input id="setTd" type="password" placeholder="free key from twelvedata.com" autocomplete="off"></label>
-    <div class="two"><label>Account balance ($) <input id="setBal" type="number" min="1" step="1"></label><label>Risk per trade (%) <input id="setRisk" type="number" min="0.05" max="5" step="0.05"></label></div>
-    <div class="btns"><button id="setClear" class="ghost">Remove keys</button><span></span><button id="setClose">Cancel</button><button id="setSave" class="primary">Save</button></div>
+    <div class="dh"><h3>Settings</h3><button id="setX" class="icon" aria-label="Close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <section class="sect">
+      <h4>Phone alerts (ntfy)</h4>
+      <p class="muted small">A GitHub Action scans PAXG on 15m (1h trend filter) every ~5 min and pushes new live setups with confidence ≥ 70% to your phone, even when this site is closed.</p>
+      <div class="topic"><label>Topic</label><code id="ntfyTopic">—</code><button id="copyTopic" class="sec sm">Copy</button></div>
+      <ol class="small steps"><li>Install <b>ntfy</b> from the App Store.</li><li>Open it, tap <b>+</b>, enter the topic above (server ntfy.sh), then Subscribe.</li><li>Allow notifications when iOS asks.</li></ol>
+      <a id="ntfyLink" class="btnlink" href="#" target="_blank" rel="noopener">Subscribe in ntfy</a>
+    </section>
+    <section class="sect">
+      <h4>In-app alerts</h4>
+      <div class="row2"><label>Min confidence (%) <input id="setAlertMin" type="number" min="40" max="90" step="1"></label><label>Notifications <button id="notifBtn" class="sec">Enable</button></label></div>
+      <p class="muted small">While the site or installed app is open, a new live setup on the selected strategy shows a toast and a notification. On iPhone this needs the Home Screen app (iOS 16.4+).</p>
+    </section>
+    <section class="sect">
+      <h4>Data &amp; risk</h4>
+      <label>Twelve Data API key (real XAU/USD and forex) <input id="setTd" type="password" placeholder="free key from twelvedata.com" autocomplete="off"></label>
+      <div class="row2"><label>Account balance ($) <input id="setBal" type="number" min="1" step="1"></label><label>Risk per trade (%) <input id="setRisk" type="number" min="0.05" max="5" step="0.05"></label></div>
+    </section>
+    <section class="sect">
+      <h4>AI chat</h4>
+      <label>Provider
+        <select id="setProvider"><option value="xai">xAI (Grok)</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible</option></select></label>
+      <div class="row2"><label>Base URL <input id="setBase" placeholder="https://api.x.ai/v1" autocomplete="off"></label><label>Model <input id="setModel" placeholder="grok-4-latest" autocomplete="off"></label></div>
+      <label>API key <input id="setKey" type="password" placeholder="xai-..." autocomplete="off"></label>
+      <p class="muted small">Keys stay in this browser only.</p>
+    </section>
+    <div class="btns"><button id="setClear" class="ghost">Remove keys</button><span></span><button id="setClose" class="sec">Cancel</button><button id="setSave" class="primary">Save</button></div>
   </form>
 </dialog>
 
 <dialog id="exportDlg">
   <form method="dialog" class="dlg wide">
-    <div class="dh"><h3>Export to TradingView</h3><span class="muted small">Pine Script v5</span></div>
-    <ol class="small"><li>Open TradingView &rarr; <b>Pine Editor</b> (on iPhone use the website in desktop mode).</li><li>Paste over the old code, press <b>Save</b>, then <b>Add to chart</b>.</li><li>Basic plan saves 1 script, so overwrite the same one each time.</li></ol>
+    <div class="dh"><h3>Export to TradingView</h3><button id="exportX" class="icon" aria-label="Close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <ol class="small steps"><li>TradingView → <b>Pine Editor</b> (on iPhone use the website in desktop mode).</li><li>Paste over the old code → <b>Save</b> → <b>Add to chart</b>.</li><li>Basic plan saves one script: overwrite it each time.</li></ol>
     <p id="pineNote" class="note small"></p>
     <textarea id="pineCode" spellcheck="false" readonly></textarea>
-    <div class="btns"><span></span><button id="closeExport">Close</button><button id="copyPine" class="primary">Copy code</button></div>
+    <div class="btns"><span id="pineMeta" class="muted small"></span><span></span><button id="closeExport" class="sec">Close</button><button id="copyPine" class="primary">Copy code</button></div>
   </form>
 </dialog>
-<div id="toast" class="toast"></div>
+
+<dialog id="helpDlg">
+  <form method="dialog" class="dlg">
+    <div class="dh"><h3>Keyboard shortcuts</h3><button class="icon" aria-label="Close" value="x"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <table class="keys">
+      <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Timeframe 1m · 5m · 15m · 1h · 4h · 1d</td></tr>
+      <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / next strategy</td></tr>
+      <tr><td><kbd>A</kbd></td><td>Analyze current strategy</td></tr>
+      <tr><td><kbd>0</kbd></td><td>Auto (best confluence)</td></tr>
+      <tr><td><kbd>E</kbd></td><td>Pine export</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Clear drawings</td></tr>
+      <tr><td><kbd>P</kbd> <kbd>L</kbd> <kbd>M</kbd></td><td>Plan · strategy List · chat Messages</td></tr>
+      <tr><td><kbd>/</kbd></td><td>Focus chat input</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Settings</td></tr>
+      <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+    </table>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/engine.js?v=3"></script>
-<script src="js/knowledge.js?v=3"></script>
-<script src="js/pine.js?v=3"></script>
-<script src="js/data.js?v=3"></script>
-<script src="js/chart.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/engine.js?v=4"></script>
+<script src="js/knowledge.js?v=4"></script>
+<script src="js/pine.js?v=4"></script>
+<script src="js/data.js?v=4"></script>
+<script src="js/chart.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

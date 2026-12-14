@@ -233,7 +233,7 @@
     var s = smcStructure(ctx), A = ctx.atr, last = ctx.last, plan = null;
     var live = s.obs.filter(function (o) { return !o.mitigated; }).slice(-4);
     var markers = s.events.slice(-6).map(function (e) {
-      return { time: e.time, position: e.dir === 1 ? 'aboveBar' : 'belowBar', color: e.type === 'CHoCH' ? '#f59e0b' : (e.dir === 1 ? '#22c55e' : '#ef4444'), shape: e.dir === 1 ? 'arrowUp' : 'arrowDown', text: e.type };
+      return { time: e.time, position: e.dir === 1 ? 'aboveBar' : 'belowBar', color: e.type === 'CHoCH' ? '#f0b90b' : (e.dir === 1 ? '#26a69a' : '#ef5350'), shape: e.dir === 1 ? 'arrowUp' : 'arrowDown', text: e.type };
     });
     var lastEv = s.events[s.events.length - 1];
     if (lastEv) {
@@ -306,7 +306,7 @@
         sweeps.push({ dir: -1, i: i, time: c[i].time, level: ph.price, lvlTime: ph.time, extreme: c[i].high });
       });
     }
-    var markers = sweeps.slice(-4).map(function (s) { return { time: s.time, position: s.dir === 1 ? 'belowBar' : 'aboveBar', color: '#a855f7', shape: 'circle', text: s.dir === 1 ? 'SSL' : 'BSL' }; });
+    var markers = sweeps.slice(-4).map(function (s) { return { time: s.time, position: s.dir === 1 ? 'belowBar' : 'aboveBar', color: '#ab47bc', shape: 'circle', text: s.dir === 1 ? 'SSL' : 'BSL' }; });
     var zones = sweeps.slice(-4).map(function (s) { return Z(s.level, s.extreme, s.lvlTime, s.time + ctx.tfSec * 10, s.dir === 1 ? 'bull_sweep' : 'bear_sweep', s.dir === 1 ? 'Sell-side liquidity taken' : 'Buy-side liquidity taken'); });
     var lastS = sweeps[sweeps.length - 1], plan = null;
     if (lastS && lastS.i >= n - 12) {
@@ -323,9 +323,9 @@
   function stratEMA(ctx) {
     var c = ctx.c, n = ctx.n, A = ctx.atr, e20 = ctx.ema20, e50 = ctx.ema50, e200 = ctx.ema200, last = ctx.last, plan = null;
     var lines = [
-      { name: 'EMA 20', color: '#38bdf8', data: c.map(function (k, i) { return e20[i] == null ? null : { time: k.time, value: e20[i] }; }).filter(Boolean) },
-      { name: 'EMA 50', color: '#f59e0b', data: c.map(function (k, i) { return e50[i] == null ? null : { time: k.time, value: e50[i] }; }).filter(Boolean) },
-      { name: 'EMA 200', color: '#e879f9', data: c.map(function (k, i) { return e200[i] == null ? null : { time: k.time, value: e200[i] }; }).filter(Boolean) }
+      { name: 'EMA 20', color: '#42a5f5', data: c.map(function (k, i) { return e20[i] == null ? null : { time: k.time, value: e20[i] }; }).filter(Boolean) },
+      { name: 'EMA 50', color: '#f0b90b', data: c.map(function (k, i) { return e50[i] == null ? null : { time: k.time, value: e50[i] }; }).filter(Boolean) },
+      { name: 'EMA 200', color: '#ba68c8', data: c.map(function (k, i) { return e200[i] == null ? null : { time: k.time, value: e200[i] }; }).filter(Boolean) }
     ];
     var a20 = e20[n - 1], a50 = e50[n - 1], a200 = e200[n - 1] || a50;
     var zones = [];
@@ -363,8 +363,8 @@
         if (best.dir === -1 && c[m].high >= z.bottom - A * 0.25 && c[m].close < z.top) retest = m;
       }
       zones.push(Z(z.top, z.bottom, z.t1, null, best.dir === 1 ? 'retest_long' : 'retest_short', 'Broken ' + (best.dir === 1 ? 'resistance -> support' : 'support -> resistance')));
-      markers.push({ time: c[best.j].time, position: best.dir === 1 ? 'aboveBar' : 'belowBar', color: '#38bdf8', shape: best.dir === 1 ? 'arrowUp' : 'arrowDown', text: 'Breakout' });
-      if (retest > 0) markers.push({ time: c[retest].time, position: best.dir === 1 ? 'belowBar' : 'aboveBar', color: '#38bdf8', shape: 'circle', text: 'Retest' });
+      markers.push({ time: c[best.j].time, position: best.dir === 1 ? 'aboveBar' : 'belowBar', color: '#42a5f5', shape: best.dir === 1 ? 'arrowUp' : 'arrowDown', text: 'Breakout' });
+      if (retest > 0) markers.push({ time: c[retest].time, position: best.dir === 1 ? 'belowBar' : 'aboveBar', color: '#42a5f5', shape: 'circle', text: 'Retest' });
       var act = retest >= n - 6 && (best.dir === 1 ? bull(ctx.last) && ctx.close > z.top : bear(ctx.last) && ctx.close < z.bottom);
       var others = levels.filter(function (q) { return q !== z; });
       plan = makePlan(ctx, { strategy: 'breakout', dir: dir, status: act ? 'active' : 'pending', entry: act ? ctx.close : (best.dir === 1 ? z.top : z.bottom), sl: best.dir === 1 ? z.bottom - A * 0.3 : z.top + A * 0.3, base: 46 + (retest > 0 ? 6 : 0), reasons: ['Close ' + (best.dir === 1 ? 'above' : 'below') + ' level ' + rnd(best.dir === 1 ? z.top : z.bottom, ctx.dp) + ' ' + (n - 1 - best.j) + ' bars ago', retest > 0 ? 'Level retested and held' : 'Waiting for retest of the broken level'], targets: zoneTargets(others, dir, ctx.close) });
@@ -414,8 +414,8 @@
     var zones = [], markers = [], plan = null, rv = R[n - 1];
     if (found) {
       var d = found.dir, dir = d === 1 ? 'long' : 'short';
-      markers.push({ time: found.p1.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#facc15', shape: 'circle', text: 'RSI ' + R[found.p1.i].toFixed(0) });
-      markers.push({ time: found.p2.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#facc15', shape: d === 1 ? 'arrowUp' : 'arrowDown', text: 'Div ' + R[found.p2.i].toFixed(0) });
+      markers.push({ time: found.p1.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#f0b90b', shape: 'circle', text: 'RSI ' + R[found.p1.i].toFixed(0) });
+      markers.push({ time: found.p2.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#f0b90b', shape: d === 1 ? 'arrowUp' : 'arrowDown', text: 'Div ' + R[found.p2.i].toFixed(0) });
       zones.push(Z(found.p2.price, found.p2.price + d * A * 0.5, found.p1.time, null, d === 1 ? 'div_long' : 'div_short', (d === 1 ? 'Bullish' : 'Bearish') + ' RSI divergence'));
       var valid = d === 1 ? ctx.close > found.p2.price : ctx.close < found.p2.price;
       if (valid) plan = makePlan(ctx, { strategy: 'rsi', dir: dir, status: 'active', entry: ctx.close, sl: found.p2.price - d * A * 0.3, base: 44 + (n - 1 - found.p2.i <= 8 ? 6 : 0), reasons: ['Price ' + (d === 1 ? 'lower low' : 'higher high') + ' but RSI ' + (d === 1 ? 'higher low' : 'lower high') + ' (' + R[found.p1.i].toFixed(0) + ' -> ' + R[found.p2.i].toFixed(0) + ')'], targets: zoneTargets(srLevels(ctx), dir, ctx.close) });
@@ -444,7 +444,7 @@
     var sl, wide = (hi - lo) > A * 4;
     if (br) {
       var hr = ((br.k.time + MYT) % 86400) / 3600, sess = hr >= 21 || hr < 2 ? 'NY' : 'London';
-      markers.push({ time: br.k.time, position: br.dir === 1 ? 'aboveBar' : 'belowBar', color: '#38bdf8', shape: br.dir === 1 ? 'arrowUp' : 'arrowDown', text: sess + ' BO' });
+      markers.push({ time: br.k.time, position: br.dir === 1 ? 'aboveBar' : 'belowBar', color: '#42a5f5', shape: br.dir === 1 ? 'arrowUp' : 'arrowDown', text: sess + ' BO' });
       var dir = br.dir === 1 ? 'long' : 'short';
       var buf = Math.min((hi - lo) / 2, A * 1.5);
       sl = br.dir === 1 ? hi - buf - A * 0.2 : lo + buf + A * 0.2;
@@ -499,7 +499,7 @@
     return res;
   }
   function qmDrawing(ctx, q, faded) {
-    var c = ctx.c, A = ctx.atr, bullQ = q.dir === 1, col = faded ? '#6b7280' : '#d4a017';
+    var c = ctx.c, A = ctx.atr, bullQ = q.dir === 1, col = faded ? '#5d606b' : '#ffa726';
     var pts = [];
     if (q.prev) pts.push({ time: q.prev.time, value: q.prev.price });
     pts.push({ time: q.ls.time, value: q.ls.price }, { time: q.mid.time, value: q.mid.price }, { time: q.head.time, value: q.head.price }, { time: c[q.brk].time, value: c[q.brk].close });
@@ -558,7 +558,7 @@
       else { if (c[m].low < sl) { stopped = true; break; } if (c[m].low <= H + A * 0.2) retest = m; }
     }
     var lbl = failedBuy ? 'QM TR (failed QM Buy -> Sell)' : 'QM TR (failed QM Sell -> Buy)';
-    var markers = dr.markers.concat([{ time: c[q.failAt].time, position: failedBuy ? 'aboveBar' : 'belowBar', color: failedBuy ? '#ef4444' : '#22c55e', shape: failedBuy ? 'arrowDown' : 'arrowUp', text: 'QM failed' }]);
+    var markers = dr.markers.concat([{ time: c[q.failAt].time, position: failedBuy ? 'aboveBar' : 'belowBar', color: failedBuy ? '#ef5350' : '#26a69a', shape: failedBuy ? 'arrowDown' : 'arrowUp', text: 'QM failed' }]);
     var zones = [dr.zone, Z(H + A * 0.15, H - A * 0.15, q.head.time, null, failedBuy ? 'qmtr_short' : 'qmtr_long', 'Broken head - flip level')];
     var plan = null;
     if (!stopped) {
@@ -600,7 +600,7 @@
   function stratTrendline(ctx) {
     var c = ctx.c, n = ctx.n, A = ctx.atr, last = ctx.last, tl = findTrendline(ctx);
     if (!tl) return { zones: [], markers: [], plan: null, note: 'No trendline with 3+ swing touches' };
-    var sup = tl.t === 'L', now = tl.val(n - 1), col = sup ? '#22c55e' : '#ef4444';
+    var sup = tl.t === 'L', now = tl.val(n - 1), col = sup ? '#26a69a' : '#ef5350';
     var line = { name: sup ? 'Rising trendline' : 'Falling trendline', color: col, data: [{ time: tl.a.time, value: tl.a.price }, { time: c[n - 1].time, value: now }], pine: true, extend: true, style: 'solid' };
     var markers = tl.touches.slice(-5).map(function (x) { return { time: x.time, position: sup ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', text: 'T' }; });
     var plan = null, base = 46 + Math.min(3, tl.touches.length - 3) * 4;
@@ -614,7 +614,7 @@
         targets: zoneTargets(srLevels(ctx), sup ? 'long' : 'short', now)
       });
     } else {
-      markers.push({ time: c[tl.brokenAt].time, position: sup ? 'belowBar' : 'aboveBar', color: '#38bdf8', shape: sup ? 'arrowDown' : 'arrowUp', text: 'TL break' });
+      markers.push({ time: c[tl.brokenAt].time, position: sup ? 'belowBar' : 'aboveBar', color: '#42a5f5', shape: sup ? 'arrowDown' : 'arrowUp', text: 'TL break' });
       var retest = -1, ext = sup ? -Infinity : Infinity;
       for (var m = tl.brokenAt + 1; m < n; m++) {
         if (sup) { ext = Math.max(ext, c[m].high); if (c[m].high >= tl.val(m) - A * 0.2) retest = m; }
@@ -672,7 +672,7 @@
       var p = r.plan, bonus = 0, conf = [];
       results.forEach(function (o) {
         if (o === r) return;
-        var hit = o.zones.some(function (z) { var zc = zoneColor(z.type), against = (zc === '#22c55e' && p.direction === 'short') || (zc === '#ef4444' && p.direction === 'long'); return !against && p.entry <= z.top + tol && p.entry >= z.bottom - tol; });
+        var hit = o.zones.some(function (z) { var zc = zoneColor(z.type), against = (zc === '#26a69a' && p.direction === 'short') || (zc === '#ef5350' && p.direction === 'long'); return !against && p.entry <= z.top + tol && p.entry >= z.bottom - tol; });
         if (hit) { bonus += 4; conf.push('zone'); }
         if (o.plan) { if (o.plan.direction === p.direction) { bonus += 2; conf.push('agree'); } else bonus -= 3; }
       });
@@ -708,13 +708,13 @@
 
   function zoneColor(type) {
     var t = String(type || '').toLowerCase();
-    if (/session|asia/.test(t)) return '#a78bfa';
-    if (/ema/.test(t)) return '#38bdf8';
-    if (/golden|fib/.test(t)) return '#f59e0b';
-    if (/faded/.test(t)) return '#6b7280';
-    if (/support|demand|bull|long|buy|ssl/.test(t)) return '#22c55e';
-    if (/resist|supply|bear|short|sell|bsl/.test(t)) return '#ef4444';
-    return '#f59e0b';
+    if (/session|asia/.test(t)) return '#7e57c2';
+    if (/ema/.test(t)) return '#42a5f5';
+    if (/golden|fib/.test(t)) return '#f0b90b';
+    if (/faded/.test(t)) return '#5d606b';
+    if (/support|demand|bull|long|buy|ssl/.test(t)) return '#26a69a';
+    if (/resist|supply|bear|short|sell|bsl/.test(t)) return '#ef5350';
+    return '#f0b90b';
   }
   root.Engine = { zoneColor: zoneColor, STRATEGIES: STRATEGIES, runStrategy: runStrategy, matchStrategy: matchStrategy, buildContext: buildContext, ema: ema, rsi: rsi, atr: atrArr, pivots: pivots, decimals: decimals, round: rnd };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Engine;
