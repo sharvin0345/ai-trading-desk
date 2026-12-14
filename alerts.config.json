@@ -1,5 +1,5 @@
 {
-  "_help": "Edit and push to change alerts. strategies: list of ids or \"all\". statuses: \"active\" = trigger live now, \"pending\" = limit order waiting. Quiet hours are MYT (UTC+8).",
+  "_help": "Edit and push to change alerts. strategies: list of ids (qm, smc, sr, sd) or \"all\". QM alerts name the type: QM · Buy, QM · Sell or QM · TR. statuses: \"active\" = trigger live now, \"pending\" = limit order waiting. Quiet hours are MYT (UTC+8).",
   "symbol": "PAXGUSDT",
   "timeframe": "15m",
   "trendTimeframe": "1h",

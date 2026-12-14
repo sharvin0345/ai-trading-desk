@@ -5,15 +5,20 @@
   var $ = function (id) { return document.getElementById(id); };
   var LS = 'atd_settings_v1', PREF = 'atd_prefs_v1';
   var PROVIDERS = {
-    xai: { base: 'https://api.x.ai/v1', model: 'grok-4-latest' },
-    openrouter: { base: 'https://openrouter.ai/api/v1', model: 'x-ai/grok-4' },
-    openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-    custom: { base: '', model: '' }
+    gemini: { label: 'Google Gemini (free key)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', models: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'], keyUrl: 'https://aistudio.google.com/apikey', keyLabel: 'Get a free Gemini key', ph: 'AIza...' },
+    groq: { label: 'Groq (free key)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'], keyUrl: 'https://console.groq.com/keys', keyLabel: 'Get a free Groq key', ph: 'gsk_...' },
+    openrouter: { label: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1', model: 'openrouter/free', models: ['openrouter/free', 'google/gemma-4-31b-it:free', 'z-ai/glm-5.3:free'], keyUrl: 'https://openrouter.ai/keys', keyLabel: 'Get an OpenRouter key', ph: 'sk-or-...' },
+    xai: { label: 'xAI (Grok)', base: 'https://api.x.ai/v1', model: 'grok-4-latest', models: ['grok-4-latest'], keyUrl: 'https://console.x.ai', keyLabel: 'Open xAI console', ph: 'xai-...' },
+    openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', models: ['gpt-4o-mini', 'gpt-4o'], keyUrl: 'https://platform.openai.com/api-keys', keyLabel: 'Open OpenAI keys', ph: 'sk-...' },
+    custom: { label: 'Custom OpenAI-compatible', base: '', model: '', models: [], keyUrl: '', keyLabel: '', ph: 'API key' }
   };
   function load(k, d) { try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch (e) { return d; } }
-  var settings = load(LS, { provider: 'xai', base: PROVIDERS.xai.base, model: PROVIDERS.xai.model, key: '', tdKey: '', balance: 10000, riskPct: 0.5, alertMin: 70 });
+  var settings = load(LS, { provider: 'gemini', base: PROVIDERS.gemini.base, model: PROVIDERS.gemini.model, key: '', tdKey: '', balance: 10000, riskPct: 0.5, alertMin: 70, pk: null });
+  if (!PROVIDERS[settings.provider]) settings.provider = 'gemini';
+  if (!settings.pk) { settings.pk = {}; if (settings.key) settings.pk[settings.provider] = { key: settings.key, base: settings.base, model: settings.model }; }
+  if (!settings.key && settings.provider === 'xai' && !(settings.pk.xai && settings.pk.xai.key)) { settings.provider = 'gemini'; settings.base = PROVIDERS.gemini.base; settings.model = PROVIDERS.gemini.model; }
   var prefs = load(PREF, { symbol: 'PAXGUSDT', tf: '15m', strategy: 'auto' });
-  (function () { // deep link from alerts: ?s=PAXGUSDT&tf=15m&strategy=qmbuy
+  (function () { // deep link from alerts: ?s=PAXGUSDT&tf=15m&strategy=qm
     try {
       var q = new URLSearchParams(location.search);
       if (q.get('s') && D.SYMBOLS.some(function (x) { return x.id === q.get('s'); })) prefs.symbol = q.get('s');
@@ -22,7 +27,8 @@
     } catch (e) { }
   })();
   if (!D.TF[prefs.tf]) prefs.tf = '15m';
-  var state = { candles: [], drawn: null, analysis: null, unsub: null, history: [], loading: false, busy: false, loadSeq: 0, alerted: {} };
+  if (prefs.strategy !== 'auto' && !E.STRATEGIES.some(function (x) { return x.id === prefs.strategy; })) prefs.strategy = 'auto'; // old saved ids (fvg, qmbuy, ...) were removed
+  var state = { candles: [], drawn: null, analysis: null, unsub: null, loading: false, busy: false, loadSeq: 0, alerted: {}, abort: null, tipN: 0 };
   var view;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -35,7 +41,7 @@
   function tfSec() { return D.TF[prefs.tf].sec; }
   function savePrefs() { localStorage.setItem(PREF, JSON.stringify(prefs)); }
 
-  var SHORT = { auto: 'Auto', sr: 'S/R', sd: 'Supply/Demand', smc: 'SMC', fvg: 'FVG', sweep: 'Sweep', ema: 'EMA', breakout: 'Breakout', fib: 'Fib', rsi: 'RSI Div', qmbuy: 'QM Buy', qmsell: 'QM Sell', qmtr: 'QM TR', trendline: 'Trendline', session: 'Session' };
+  var SHORT = { auto: 'Auto', qm: 'QM', smc: 'SMC', sr: 'S/R', sd: 'Supply/Demand' };
   var SYMSHORT = { PAXGUSDT: 'GOLD \u00b7 PAXG', BTCUSDT: 'BTC/USDT', ETHUSDT: 'ETH/USDT', SOLUSDT: 'SOL/USDT' };
   function updSym() { var s = D.sym(prefs.symbol); $('symShort').textContent = SYMSHORT[s.id] || s.id; $('symbol').title = s.label; }
   function markChips(id) { Array.prototype.forEach.call($('stratChips').children, function (b) { var on = b.dataset.id === id; b.classList.toggle('on', on); if (on) { var p = b.parentNode; p.scrollLeft = Math.max(0, b.offsetLeft - p.clientWidth / 2 + b.offsetWidth / 2); } }); }
@@ -70,14 +76,17 @@
     $('settingsBtn').onclick = openSettings;
     $('clearBtn').onclick = function () { view.clear(); state.drawn = null; renderPlan(null); };
     Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
-    var chips = ['Best setup now (auto)', 'SMC order blocks', 'Fair value gaps', 'Liquidity sweep', 'Supply & demand', 'Fib golden zone', 'Session breakout', 'Support resistance', 'EMA pullback', 'RSI divergence', 'Breakout retest'];
-    chips.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = function () { $('chatInput').value = 'Draw ' + c.toLowerCase() + ' with entry, SL and TP'; sendChat(); }; $('chips').appendChild(b); });
-    $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat(); };
-    $('chatInput').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); sendChat(); } });
+    var chips = [['Best setup now', 'What is the best setup right now?'], ['QM', 'Draw QM'], ['SMC order blocks', 'Draw SMC order blocks with entry, SL and TP'], ['Support & resistance', 'Draw support and resistance'], ['Supply & demand', 'Draw supply and demand'], ['What is QM?', 'What is QM and how does the desk trade it?'], ['Best time to trade gold', 'What is the best time to trade gold in MYT?'], ['Lot size', 'How do I size my lot?']];
+    chips.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c[0]; b.onclick = function () { sendChat(c[1]); }; $('chips').appendChild(b); });
+    $('chatForm').onsubmit = function (e) { e.preventDefault(); if (state.busy) { if (state.abort) state.abort.abort(); return; } sendChat(); };
+    $('chatInput').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); if (!state.busy) sendChat(); } });
+    $('chatInput').addEventListener('input', function () { var t = this; t.style.height = 'auto'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; });
+    $('chatClear').onclick = function () { if (state.busy && state.abort) state.abort.abort(); chatStore = []; saveChat(); $('chatLog').innerHTML = ''; showWelcome(); toast('Chat cleared'); };
     updateMode();
   }
   function updateMode() {
-    $('chatMode').innerHTML = settings.key ? 'AI mode: <b>' + esc(settings.model) + '</b> via ' + esc(settings.base.replace(/^https?:\/\//, '')) : 'Built-in mode (no API key) - add a key in <a href="#" id="openSet2">Settings</a> for full AI answers';
+    var P = PROVIDERS[settings.provider] || PROVIDERS.custom;
+    $('chatMode').innerHTML = settings.key ? '<i class="dot live"></i><b>AI</b> &middot; ' + esc(P.label.replace(/ \(.*/, '')) + ' &middot; ' + esc(settings.model) : '<i class="dot"></i><b>BUILT-IN</b> &middot; <a href="#" id="openSet2">add free Gemini key</a>';
     var o = $('openSet2'); if (o) o.onclick = function (e) { e.preventDefault(); openSettings(); };
   }
 
@@ -177,14 +186,14 @@
   }
   function legend(a) {
     var el = $('chartLegend'); if (!a) { el.innerHTML = ''; return; }
-    var nm = a.source === 'ai' ? 'AI analysis' : (a.plan && a.plan.strategyName) || a.name, p = a.plan;
+    var nm = (a.source === 'ai' && !a.aiStrategy) ? 'AI analysis' : (a.plan && a.plan.strategyName) || a.name, p = a.plan;
     el.innerHTML = '<b>' + esc(SYMSHORT[prefs.symbol] || prefs.symbol) + '</b><span>' + prefs.tf + '</span><span class="tag' + (p ? ' ' + p.direction : '') + '">' + esc(nm) + (a.id === 'auto' ? ' \u00b7 AUTO' : '') + (p ? ' \u00b7 ' + (p.direction === 'long' ? 'BUY' : 'SELL') : '') + '</span>';
   }
   function renderPlan(a) {
     legend(a);
     if (!a) { $('planCard').innerHTML = '<div class="plan none"><div class="ph"><span class="side">CLEARED</span><div class="pmeta"><div class="pname">Chart drawings removed</div><div class="ptype">Press Analyze or pick a strategy</div></div></div></div>'; markChips(null); renderStrats(); return; }
-    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? (a.plan ? a.plan.strategyName + ' (Auto pick)' : 'Auto: no setup') : a.name);
-    markChips(a.source === 'ai' ? null : a.id);
+    var title = a.source === 'ai' ? (a.name + ' \u00b7 AI plan') : (a.id === 'auto' ? (a.plan ? a.plan.strategyName + ' (Auto pick)' : 'Auto: no setup') : a.name);
+    markChips(a.source === 'ai' && !a.aiStrategy ? null : (a.aiStrategy && a.id === 'auto' ? 'auto' : a.id));
     var ctx = a.context;
     var chips = ctx ? '<div class="stats"><span>Trend<b class="' + (ctx.trend === 'up' ? 'up' : ctx.trend === 'down' ? 'dn' : '') + '">' + ctx.trend + '</b></span><span>ATR 14<b>' + ctx.atr + '</b></span><span>RSI 14<b>' + (ctx.rsi == null ? '-' : ctx.rsi) + '</b></span></div>' : '';
     $('planCard').innerHTML = planHtml(a.plan, title, a) + chips + (a.note ? '<p class="muted small note">' + esc(a.note) + '</p>' : '');
@@ -193,7 +202,7 @@
   function renderStrats() {
     var list = state.list || [];
     if (!list.length) { $('stratList').innerHTML = '<p class="muted small hint">Load a chart to compare strategies.</p>'; return; }
-    var cur = state.drawn && state.drawn.source !== 'ai' ? state.drawn.id : null;
+    var cur = state.drawn && (state.drawn.source !== 'ai' || state.drawn.aiStrategy) ? (state.drawn.aiStrategy && state.drawn.id === 'auto' ? state.drawn.aiStrategy : state.drawn.id) : null;
     $('stratList').innerHTML = list.map(function (r) {
       var p = r.plan, on = r.id === cur ? ' on' : '', star = r.id === state.best ? '<i class="star" title="Auto pick">\u2605</i>' : '';
       if (!p) return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + esc(r.name) + '</span><span class="none">' + esc((r.note || 'no setup').slice(0, 30)) + '</span></button>';
@@ -204,120 +213,283 @@
   }
 
   // ---------- chat ----------
-  function addMsg(role, html) {
-    var d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = html; $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e9; return d;
+  var CHAT_LS = 'atd_chat_v1', chatStore = [];
+  try { chatStore = JSON.parse(localStorage.getItem(CHAT_LS) || '[]'); if (!Array.isArray(chatStore)) chatStore = []; } catch (e) { chatStore = []; }
+  function saveChat() { try { chatStore = chatStore.slice(-80); localStorage.setItem(CHAT_LS, JSON.stringify(chatStore)); } catch (e) { } }
+  function inline(s) {
+    return s.replace(/\x60([^\x60\n]+)\x60/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
+      .replace(/(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   }
-  function planSentence(p) {
-    if (!p) return 'No valid setup right now. I drew the zones - wait for price to reach one and show a reaction candle.';
-    return '**' + (p.direction === 'long' ? 'BUY' : 'SELL') + '** (' + (p.orderType || p.status) + ')\n- Entry: ' + f(p.entry) + '\n- Stop loss: ' + f(p.sl) + '\n- TP1/TP2/TP3: ' + p.tp.map(f).join(' / ') + '\n- R:R to TP2: ' + p.rr + ' | Confidence: ' + p.confidence + '%\n' + p.reasons.slice(0, 4).map(function (r) { return '- ' + r; }).join('\n');
+  function md(src) {
+    var F = String.fromCharCode(96, 96, 96), blocks = [];
+    src = String(src == null ? '' : src);
+    if ((src.split(F).length - 1) % 2 === 1) src += '\n' + F;
+    src = src.replace(new RegExp(F + '[a-zA-Z]*\\n?([\\s\\S]*?)' + F, 'g'), function (_, c) { blocks.push(c.replace(/\n$/, '')); return '\u0000B' + (blocks.length - 1) + '\u0000'; });
+    var lines = esc(src).split('\n'), out = [], list = null, tbl = null;
+    function close() { if (list) { out.push('</' + list + '>'); list = null; } if (tbl) { out.push('</tbody></table></div>'); tbl = null; } }
+    lines.forEach(function (ln) {
+      var m;
+      if (/^\s*\|.*\|\s*$/.test(ln)) {
+        if (/^\s*\|?[\s:|-]+\|?\s*$/.test(ln) && /-/.test(ln)) return;
+        var cells = ln.trim().replace(/^\||\|$/g, '').split('|');
+        if (!tbl) { close(); tbl = 1; out.push('<div class="tw"><table><thead><tr>' + cells.map(function (c) { return '<th>' + inline(c.trim()) + '</th>'; }).join('') + '</tr></thead><tbody>'); }
+        else out.push('<tr>' + cells.map(function (c) { return '<td>' + inline(c.trim()) + '</td>'; }).join('') + '</tr>');
+        return;
+      }
+      if (tbl) close();
+      if ((m = ln.match(/^\s*[-*\u2022] +(.+)/))) { if (list !== 'ul') { close(); list = 'ul'; out.push('<ul>'); } out.push('<li>' + inline(m[1]) + '</li>'); return; }
+      if ((m = ln.match(/^\s*\d+[.)] +(.+)/))) { if (list !== 'ol') { close(); list = 'ol'; out.push('<ol>'); } out.push('<li>' + inline(m[1]) + '</li>'); return; }
+      close();
+      if ((m = ln.match(/^#{1,4} +(.+)/))) { out.push('<h5>' + inline(m[1]) + '</h5>'); return; }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { out.push('<hr>'); return; }
+      if (!ln.trim()) { out.push('<div class="gap"></div>'); return; }
+      out.push('<p>' + inline(ln) + '</p>');
+    });
+    close();
+    return out.join('').replace(/\u0000B(\d+)\u0000/g, function (_, i) { return '<pre><code>' + esc(blocks[+i]) + '</code></pre>'; }).replace(/(<div class="gap"><\/div>)+/g, '<div class="gap"></div>');
+  }
+  var DOTS = '<span class="typing"><i></i><i></i><i></i></span>';
+  function pinned() { var l = $('chatLog'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; }
+  function toBottom(force) { var l = $('chatLog'); if (force || pinned()) l.scrollTop = l.scrollHeight; }
+  function newMsg(role) {
+    var d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = '<div class="mb"></div>'; $('chatLog').appendChild(d); return d;
+  }
+  function setBody(el, html, force) { el.querySelector('.mb').innerHTML = html; toBottom(force); }
+  function addActions(el, raw, drawnLabel) {
+    var old = el.querySelector('.macts'); if (old) old.remove();
+    var a = document.createElement('div'); a.className = 'macts';
+    if (drawnLabel) { var d = document.createElement('span'); d.className = 'drawn'; d.textContent = 'Drawn: ' + drawnLabel; a.appendChild(d); var v = document.createElement('button'); v.type = 'button'; v.className = 'viewchart'; v.textContent = 'View chart \u2191'; v.onclick = toChart; a.appendChild(v); }
+    var c = document.createElement('button'); c.type = 'button'; c.className = 'mcopy'; c.textContent = 'Copy';
+    c.onclick = function () { var t = raw; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { c.textContent = 'Copied'; setTimeout(function () { c.textContent = 'Copy'; }, 1400); }, function () { toast('Copy failed', true); }); };
+    a.appendChild(c); el.appendChild(a);
+  }
+  function renderStored(m) {
+    var el = newMsg(m.r === 'u' ? 'user' : 'bot');
+    setBody(el, m.r === 'u' ? '<p>' + esc(m.t).replace(/\n/g, '<br>') + '</p>' : md(m.t), true);
+    if (m.r === 'b') addActions(el, m.t, m.d || null);
+    return el;
+  }
+  function showWelcome() {
+    var el = newMsg('bot'); el.classList.add('welcome');
+    setBody(el, md(settings.key
+      ? 'Ask me anything: how a strategy works, whether to trade now, risk, psychology. When you want a setup on the chart, just say so, for example **"draw QM"**, **"SMC order blocks"** or **"best trade now"**. I draw one strategy at a time.'
+      : 'Built-in mode: I answer common questions (SMC, QM, supply/demand, risk, gold sessions in MYT) and draw a setup when you ask, for example **"draw QM"** or **"best setup now"**. For a free-flowing conversation add a Gemini key in Settings.'), true);
+  }
+  function restoreChat() { if (!chatStore.length) { showWelcome(); return; } chatStore.forEach(renderStored); toBottom(true); }
+  function pushStore(r, t, d) { chatStore.push({ r: r, t: t, d: d || null, ts: Date.now() }); saveChat(); }
+  function shortName(id) { return SHORT[id] || id; }
+  function marketCtx() {
+    if (!state.candles.length) return null;
+    var a = state.analysis && state.analysis.context ? state.analysis : null, auto = state.list ? state.list.filter(function (r) { return r.id === state.best; })[0] : null;
+    var last = state.candles[state.candles.length - 1];
+    return { name: SYMSHORT[prefs.symbol] || prefs.symbol, tf: prefs.tf, price: f(last.close), trend: a ? a.context.trend : 'n/a', rsi: a ? a.context.rsi : '-', atr: a ? a.context.atr : '-', pick: auto ? auto.name : null, pickId: auto ? auto.id : null, pickShort: auto ? shortName(auto.id) : '' };
+  }
+  function planSentence(p, name) {
+    if (!p) return 'No valid trade from **' + name + '** right now. The zones are drawn so you can see where to wait for a reaction.';
+    return '**' + name + ': ' + (p.direction === 'long' ? 'BUY' : 'SELL') + '** (' + (p.orderType || p.status) + ')\n- Entry ' + f(p.entry) + '\n- Stop loss ' + f(p.sl) + '\n- TP1 / TP2 / TP3: ' + p.tp.map(f).join(' / ') + '\n- R:R to TP2 ' + p.rr + ' | confidence ' + p.confidence + '%\n- ' + p.reasons.slice(0, 3).join('\n- ');
   }
   function builtinReply(text) {
-    var t = text.toLowerCase();
-    var id = E.matchStrategy(t);
-    if (!id) {
-      if (/risk|lot|position size|money management/.test(t)) return { text: '**Risk management**\n- Risk 0.25-1% per trade (0.5% on prop challenges).\n- XAUUSD lots = risk USD / (SL distance USD x 100).\n- Stop for the day after 2 losses or -2%.\n- Move SL to breakeven at TP1 and take partials.\nYour settings: ' + settings.riskPct + '% of $' + settings.balance + '.' };
-      if (/news|nfp|cpi|fomc/.test(t)) return { text: '**News rule**\n- No new trades 15-30 min before/after red USD news (CPI, NFP, FOMC, PCE).\n- NFP/CPI are usually 21:30 MYT in winter (20:30 in summer).\n- Pause EAs ~10 min before and resume once the spread is back to normal.' };
-      id = 'auto';
+    var id = E.matchStrategy(text);
+    var r = window.FAQ.route(text, id, { balance: settings.balance, riskPct: settings.riskPct, strategies: E.STRATEGIES, market: marketCtx(), shortName: shortName });
+    if (r.kind === 'setup') {
+      var a = analyze(r.id);
+      if (!a) return { text: 'Chart data is not loaded yet. Try again in a moment.' };
+      prefs.strategy = r.id; savePrefs();
+      var nm = r.id === 'auto' ? (a.plan ? a.plan.strategyName + ' (Auto pick)' : 'Auto') : a.name;
+      var qmNote = '', gone = text.toLowerCase().match(/\b(fvg|fair value|liquidity sweep|sweep|fib\w*|ema|rsi|divergence|breakout|retest|trend ?line|session breakout)\b/);
+      if (gone && r.id === 'auto') qmNote = '\n\nNote: "' + gone[1] + '" is not a desk strategy. The desk draws QM, SMC, S/R and S/D, so I ran Auto across those.';
+      if (r.id === 'qm' || (a.plan && a.plan.qmType)) { var want = /\b(buy|bullish|long)\b/.test(text.toLowerCase()) ? 'buy' : /\b(sell|bearish|short)\b/.test(text.toLowerCase()) ? 'sell' : null; var got = a.plan && a.plan.qmType; if (want && got && ((want === 'buy') !== (a.plan.direction === 'long'))) qmNote = '\n\nNote: QM picks the single best current pattern (Buy, Sell or TR flip). Right now that is a ' + (a.plan.direction === 'long' ? 'buy' : 'sell') + ', not a ' + want + '.'; }
+      return { drew: nm, text: planSentence(a.plan, nm) + qmNote + '\n\n' + (r.id === 'auto' ? 'Auto ranked QM, SMC, S/R and S/D and drew only the winner.' : esc(a.desc)) + (a.note && !a.plan ? '\n' + esc(a.note) : '') + tipLine() };
     }
-    var a = analyze(id);
-    if (!a) return { text: 'Could not run the engine - load the chart first.' };
-    prefs.strategy = id; savePrefs();
-    var head = id === 'auto' ? '**Auto mode** ran all 10 strategies. Best confluence: **' + (a.bestName || 'none') + '**.' : '**' + a.name + '** - ' + a.desc;
-    return { drew: true, text: head + '\n\n' + planSentence(a.plan) + '\n\n_Drawn on the chart. Add an AI key in Settings for full explanations._'.replace(/_/g, '') };
+    return { text: r.text };
   }
+  function tipLine() { state.tipN++; return (state.tipN === 1 || state.tipN % 4 === 0) ? '\n\nTip: add a free Gemini key in Settings for full conversation.' : ''; }
+
   function chartContext(userText) {
     var c = state.candles, n = c.length, s = D.sym(prefs.symbol), d = dp();
     var r = function (v) { return E.round(v, d); };
-    var recent = c.slice(-40).map(function (k) { return [window.fmtMYT(k.time, true), r(k.open), r(k.high), r(k.low), r(k.close)]; });
+    var recent = c.slice(-30).map(function (k) { return [window.fmtMYT(k.time, true), r(k.open), r(k.high), r(k.low), r(k.close)]; });
     var hi = Math.max.apply(null, c.slice(-100).map(function (k) { return k.high; })), lo = Math.min.apply(null, c.slice(-100).map(function (k) { return k.low; }));
     var auto = E.runStrategy('auto', c, { tfSec: tfSec() });
-    var strategies = auto.all.map(function (x) { return { id: x.id, name: x.name, plan: x.plan ? { direction: x.plan.direction, type: x.plan.orderType, entry: x.plan.entry, sl: x.plan.sl, tp: x.plan.tp, rr: x.plan.rr, confidence: x.plan.confidence, reasons: x.plan.reasons.slice(0, 3) } : null, zones: x.zones.slice(0, 4).map(function (z) { return { from: z.bottom, to: z.top, type: z.type, label: z.label }; }), note: x.note || undefined }; });
-    var req = E.matchStrategy(userText);
+    var strategies = auto.all.map(function (x) { return { id: x.id, name: x.name, plan: x.plan ? { direction: x.plan.direction, type: x.plan.orderType, entry: x.plan.entry, sl: x.plan.sl, tp: x.plan.tp, rr: x.plan.rr, confidence: x.plan.confidence, reasons: x.plan.reasons.slice(0, 2) } : null, zones: x.zones.slice(0, 3).map(function (z) { return { from: z.bottom, to: z.top, type: z.type, label: z.label }; }), note: x.note || undefined }; });
     return {
       symbol: prefs.symbol, description: s.label, timeframe: prefs.tf, now_MYT: window.fmtMYT(Math.floor(Date.now() / 1000), true),
       last_price: r(c[n - 1].close), atr14: auto.context.atr, rsi14: auto.context.rsi, ema_trend: auto.context.trend,
-      range_100_bars: { high: r(hi), low: r(lo) },
-      recent_candles_MYT_OHLC: recent,
-      requested_strategy: req || null,
-      engine_auto_pick: auto.plan ? { strategy: auto.bestName, direction: auto.plan.direction, entry: auto.plan.entry, sl: auto.plan.sl, tp: auto.plan.tp, confidence: auto.plan.confidence, reasons: auto.plan.reasons.slice(0, 6) } : null,
-      engine_strategies: strategies
+      range_100_bars: { high: r(hi), low: r(lo) }, selected_strategy_on_chart: prefs.strategy,
+      user_account: { balance: settings.balance, risk_pct: settings.riskPct },
+      engine_auto_pick: auto.plan ? { id: auto.plan.strategy, name: auto.plan.strategyName, direction: auto.plan.direction, entry: auto.plan.entry, sl: auto.plan.sl, tp: auto.plan.tp, score: auto.plan.confidence } : null,
+      engine_strategies: strategies,
+      recent_candles_MYT_OHLC: recent
     };
+  }
+  function systemPrompt(userText) {
+    var ids = E.STRATEGIES.map(function (x) { return x.id + ' = ' + x.name; }).join('; ') + '; auto = best-confluence pick';
+    return window.KNOWLEDGE + '\n\n== STRATEGY IDS ==\n' + ids + '\n\n== LIVE CHART CONTEXT (JSON, refreshed on every message) ==\n' + JSON.stringify(chartContext(userText));
+  }
+  function aiHistory() {
+    var out = [], budget = 9000;
+    for (var i = chatStore.length - 1; i >= 0 && out.length < 20; i--) {
+      var m = chatStore[i], role = m.r === 'u' ? 'user' : 'assistant', content = m.t + (m.d ? '\n[drew ' + m.d + ' on the chart]' : '');
+      budget -= content.length; if (budget < 0 && out.length >= 2) break;
+      out.unshift({ role: role, content: content.slice(0, 4000) });
+    }
+    while (out.length && out[0].role !== 'user') out.shift();
+    return out;
   }
   function parseAIJson(text) {
     var F = String.fromCharCode(96, 96, 96), blocks = [], re = new RegExp(F + '(?:json)?\\s*([\\s\\S]*?)' + F, 'g'), m;
     while ((m = re.exec(text))) blocks.push(m[1]);
-    if (!blocks.length) { var i = text.lastIndexOf('{"zones"'); if (i < 0) i = text.lastIndexOf('{ "zones"'); if (i >= 0) blocks.push(text.slice(i)); }
-    for (var b = blocks.length - 1; b >= 0; b--) { try { var j = JSON.parse(blocks[b].trim()); if (j && (j.zones || j.plan !== undefined)) return j; } catch (e) { } }
+    if (!blocks.length) { var i = text.search(/\{\s*"(strategy|zones|plan)"/); if (i >= 0) blocks.push(text.slice(i)); }
+    for (var b = blocks.length - 1; b >= 0; b--) { try { var j = JSON.parse(blocks[b].trim()); if (j && (j.zones || j.plan !== undefined || j.strategy)) return j; } catch (e) { } }
     return null;
   }
-  function drawAI(j) {
-    var c = state.candles, n = c.length, last = c[n - 1].close, ok = function (v) { return isFinite(v) && Math.abs(v - last) / last < 0.3; };
-    var t1 = c[Math.max(0, n - 80)].time;
-    var zones = (j.zones || []).filter(function (z) { return ok(+z.from) && ok(+z.to); }).slice(0, 10).map(function (z) {
-      return { top: Math.max(+z.from, +z.to), bottom: Math.min(+z.from, +z.to), t1: t1, t2: null, type: String(z.type || 'zone'), label: 'AI: ' + String(z.label || z.type || 'zone').slice(0, 40) };
-    });
-    var plan = null, p = j.plan;
-    if (p && ok(+p.entry)) {
-      var dir = /short|sell/i.test(p.direction) ? 'short' : 'long', s = dir === 'long' ? 1 : -1;
-      var tp = (Array.isArray(p.tp) ? p.tp : [p.tp]).map(Number).filter(function (t) { return ok(t) && (t - p.entry) * s > 0; }).slice(0, 3);
-      var sl = +p.sl, risk = Math.abs(p.entry - sl);
-      if (ok(sl) && (p.entry - sl) * s > 0) {
-        plan = { direction: dir, entry: +p.entry, sl: sl, tp: tp, rr: tp.length ? Math.round(Math.abs((tp[1] || tp[0]) - p.entry) / risk * 10) / 10 : null, confidence: isFinite(p.confidence) ? Math.min(90, Math.round(p.confidence)) : null, status: 'ai', orderType: 'AI plan', reasons: [String(p.reason || '')].filter(Boolean) };
-      }
-    }
-    var a = { source: 'ai', id: 'ai', name: 'AI analysis', zones: zones, plan: plan, markers: (state.analysis && state.analysis.markers) || [], levels: [] };
-    state.drawn = a; view.draw(a); renderPlan(a);
-    return a;
+  function stripJson(text, partial) {
+    var F = String.fromCharCode(96, 96, 96), t = text.replace(new RegExp(F + '(?:json)?[\\s\\S]*?' + F, 'g'), '');
+    if (partial) { var i = t.indexOf(F + 'json'); if (i < 0) i = t.indexOf(F); if (i >= 0) t = t.slice(0, i); var k = t.search(/\{\s*"strategy"/); if (k >= 0) t = t.slice(0, k); }
+    else { var k2 = t.search(/\{\s*"(strategy|zones|plan)"[\s\S]*$/); if (k2 >= 0 && /"plan"|"zones"/.test(t.slice(k2))) t = t.slice(0, k2); }
+    return t.trim();
   }
-  async function callAI(userText) {
-    var base = (settings.base || '').replace(/\/+$/, ''), url = base + '/chat/completions';
-    var sys = window.KNOWLEDGE;
-    var msgs = [{ role: 'system', content: sys }].concat(state.history.slice(-6)).concat([{ role: 'user', content: userText + '\n\nLIVE CHART CONTEXT (JSON):\n' + JSON.stringify(chartContext(userText)) }]);
-    var res;
-    try {
-      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key }, body: JSON.stringify({ model: settings.model, messages: msgs, temperature: 0.3, max_tokens: 1400 }) });
-    } catch (e) {
-      throw new Error('Could not reach ' + base + ' from the browser. This is usually a CORS block (the provider does not allow direct website calls), a wrong base URL, or no internet. xAI, OpenAI and OpenRouter allow browser calls - check the base URL in Settings, or use built-in mode.');
+  function aiPlan(p, id, name) {
+    var c = state.candles, last = c[c.length - 1].close, ok = function (v) { return isFinite(v) && Math.abs(v - last) / last < 0.3; };
+    if (!p || !ok(+p.entry)) return null;
+    var dir = /short|sell/i.test(p.direction) ? 'short' : 'long', s = dir === 'long' ? 1 : -1, entry = +p.entry, sl = +p.sl;
+    var tp = (Array.isArray(p.tp) ? p.tp : [p.tp]).map(Number).filter(function (t) { return ok(t) && (t - entry) * s > 0; }).slice(0, 3);
+    if (!ok(sl) || (entry - sl) * s <= 0 || !tp.length) return null;
+    var risk = Math.abs(entry - sl);
+    return { direction: dir, entry: entry, sl: sl, tp: tp, rr: Math.round(Math.abs((tp[1] || tp[0]) - entry) / risk * 10) / 10, confidence: isFinite(p.confidence) ? Math.min(90, Math.round(p.confidence)) : null, status: 'ai', orderType: dir === 'long' ? 'AI plan (buy)' : 'AI plan (sell)', reasons: [String(p.reason || 'AI analysis')], strategy: id || 'ai', strategyName: name || 'AI analysis' };
+  }
+  // draws exactly one strategy. Returns a label or null.
+  function drawAI(j, userText) {
+    var id = j.strategy && (j.strategy === 'auto' || E.STRATEGIES.some(function (x) { return x.id === j.strategy; })) ? j.strategy : (E.matchStrategy(userText || '') || null);
+    var a;
+    if (id) {
+      var base = E.runStrategy(id, state.candles, { tfSec: tfSec() });
+      var pid = id === 'auto' ? (base.best || 'auto') : id, pname = id === 'auto' ? (base.bestName || 'Auto') : base.name;
+      var plan = j.plan === null ? null : aiPlan(j.plan, pid, pname);
+      if (j.plan !== null && !plan) plan = base.plan;      // AI numbers invalid: keep the engine plan for this same strategy
+      a = Object.assign({}, base, { plan: plan, source: 'ai', aiStrategy: pid, name: pname });
+      if (!a.zones.length && Array.isArray(j.zones)) a.zones = aiZones(j.zones, 3);
+      prefs.strategy = id; savePrefs();
+    } else {
+      var p2 = j.plan === null ? null : aiPlan(j.plan, 'ai', 'AI analysis');
+      a = { source: 'ai', id: 'ai', name: 'AI analysis', zones: aiZones(j.zones || [], 6), plan: p2, markers: [], levels: [], lines: [] };
     }
-    var body = await res.text(), j = null; try { j = JSON.parse(body); } catch (e) { }
-    if (!res.ok) {
-      var msg = (j && (j.error && (j.error.message || j.error) || j.message)) || body.slice(0, 200);
-      if (res.status === 401 || res.status === 403) msg = 'API key rejected (' + res.status + '). Check the key in Settings. ' + msg;
-      if (res.status === 404) msg = 'Model or URL not found (' + res.status + '). Check the model name "' + settings.model + '". ' + msg;
-      if (res.status === 429) msg = 'Rate limit / credits exhausted (429). ' + msg;
-      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+    if (!a.zones.length && !a.plan && !a.lines.length) return null;
+    state.drawn = a; view.draw(a); renderPlan(a);
+    return (a.name || 'AI') + (a.plan ? ' ' + (a.plan.direction === 'long' ? 'BUY' : 'SELL') : ' (no trade)');
+  }
+  function aiZones(zs, max) {
+    var c = state.candles, last = c[c.length - 1].close, t1 = c[Math.max(0, c.length - 80)].time;
+    return zs.filter(function (z) { var a = +z.from, b = +z.to; return isFinite(a) && isFinite(b) && Math.abs(a - last) / last < 0.3 && Math.abs(b - last) / last < 0.3; }).slice(0, max).map(function (z) {
+      return { top: Math.max(+z.from, +z.to), bottom: Math.min(+z.from, +z.to), t1: t1, t2: null, type: String(z.type || 'zone'), label: String(z.label || z.type || 'zone').slice(0, 28) };
+    });
+  }
+
+  function aiError(res, body, j) {
+    var m = (j && (j.error && (j.error.message || j.error) || j.message)) || (Array.isArray(j) && j[0] && j[0].error && j[0].error.message) || String(body).slice(0, 220);
+    if (typeof m !== 'string') m = JSON.stringify(m);
+    var P = PROVIDERS[settings.provider] || PROVIDERS.custom;
+    if (res.status === 401 || res.status === 403 || (res.status === 400 && /api key/i.test(m))) m = 'API key rejected (' + res.status + '). Check the ' + P.label.replace(/ \(.*/, '') + ' key in Settings. ' + m;
+    else if (res.status === 404) m = 'Model or URL not found (404). Check the model name "' + settings.model + '" in Settings. ' + m;
+    else if (res.status === 429) m = 'Rate limit or free quota reached (429). Wait a minute, or switch provider or model in Settings. ' + m;
+    return new Error(m);
+  }
+  async function callModel(msgs, opts) {
+    opts = opts || {};
+    var base = (settings.base || '').replace(/\/+$/, ''), url = base + '/chat/completions', res;
+    var payload = { model: settings.model, messages: msgs, temperature: 0.5, max_tokens: opts.maxTokens || 2400, stream: !!opts.onDelta };
+    try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key }, body: JSON.stringify(payload), signal: opts.signal }); }
+    catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      throw new Error('Could not reach ' + (base || 'the API') + ' from the browser. Causes: no internet, a wrong Base URL, or a provider without browser (CORS) access. Gemini, Groq, OpenRouter, xAI and OpenAI all allow browser calls.');
     }
-    var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-    if (!content) throw new Error('Empty reply from the model');
+    if (!res.ok) { var body = await res.text(), j = null; try { j = JSON.parse(body); } catch (e) { } throw aiError(res, body, j); }
+    var ctype = res.headers.get('content-type') || '';
+    if (opts.onDelta && res.body && /event-stream/.test(ctype)) {
+      var reader = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '', acc = '';
+      while (true) {
+        var chunk = await reader.read(); if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        var parts = buf.split(/\r?\n/); buf = parts.pop();
+        for (var i = 0; i < parts.length; i++) {
+          var line = parts[i].trim(); if (line.indexOf('data:') !== 0) continue;
+          var data = line.slice(5).trim(); if (!data || data === '[DONE]') continue;
+          try { var o = JSON.parse(data), dl = o.choices && o.choices[0] && o.choices[0].delta && o.choices[0].delta.content; if (dl) { acc += dl; opts.onDelta(acc); } } catch (e) { }
+        }
+      }
+      if (!acc.trim()) throw new Error('The model returned an empty reply. Try again or pick another model.');
+      return acc;
+    }
+    var jj = await res.json(), content = jj && jj.choices && jj.choices[0] && jj.choices[0].message && jj.choices[0].message.content;
+    if (!content) throw new Error('The model returned an empty reply. Try again or pick another model.');
+    if (opts.onDelta) opts.onDelta(content);
     return content;
   }
-  async function sendChat() {
-    var inp = $('chatInput'), text = inp.value.trim();
+  function setSendMode(busy) {
+    var b = $('chatForm').querySelector('.send');
+    b.innerHTML = busy ? '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>' : '<svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
+    b.setAttribute('aria-label', busy ? 'Stop' : 'Send'); b.classList.toggle('stop', busy);
+  }
+  async function sendChat(textArg) {
+    var inp = $('chatInput'), text = (textArg != null ? textArg : inp.value).trim();
     if (!text || state.busy) return;
     if (!state.candles.length) { toast('Chart data not loaded yet', true); return; }
-    inp.value = ''; addMsg('user', esc(text));
-    if (!settings.key) { var r = builtinReply(text), m0 = addMsg('bot', md(r.text)); if (r.drew) addViewLink(m0); return; }
-    state.busy = true; var pending = addMsg('bot', '<span class="dots">Analysing ' + esc(prefs.symbol) + ' ' + prefs.tf + '</span>');
+    var w = document.querySelector('#chatLog .welcome'); if (w) w.remove();
+    inp.value = ''; inp.style.height = 'auto'; showTab('chat');
+    renderStored({ r: 'u', t: text }); pushStore('u', text);
+    state.busy = true; setSendMode(true);
+    var el = newMsg('bot'); setBody(el, DOTS, true);
     try {
-      var reply = await callAI(text), j = parseAIJson(reply);
-      var F = String.fromCharCode(96, 96, 96), clean = reply.replace(new RegExp(F + '(?:json)?[\\s\\S]*?' + F, 'g'), '').trim();
-      pending.innerHTML = md(clean || 'Done.');
-      if (j) { var a = drawAI(j); pending.innerHTML += '<div class="drawn">Drawn on chart: ' + a.zones.length + ' zone(s)' + (a.plan ? ' + trade plan' : ', no trade') + '</div>'; }
-      if (j) addViewLink(pending); else pending.innerHTML += '<div class="drawn muted">(The AI did not return drawable JSON - showing engine analysis instead.)</div>';
-      state.history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+      if (!settings.key) {
+        await new Promise(function (r) { setTimeout(r, 380); });
+        var r = builtinReply(text);
+        setBody(el, md(r.text), true); addActions(el, r.text, r.drew); pushStore('b', r.text, r.drew);
+      } else {
+        var ctrl = state.abort = new AbortController(), msgs = [{ role: 'system', content: systemPrompt(text) }].concat(aiHistory()), raf = 0, latest = '';
+        var paint = function () { raf = 0; var shown = stripJson(latest, true); setBody(el, shown ? md(shown) + '<span class="caret"></span>' : DOTS); };
+        var reply = '';
+        try {
+          reply = await callModel(msgs, { signal: ctrl.signal, onDelta: function (acc) { latest = acc; if (!raf) raf = requestAnimationFrame(paint); } });
+        } catch (e) {
+          if (e && e.name === 'AbortError') reply = latest; else throw e;
+        }
+        if (raf) cancelAnimationFrame(raf);
+        var j = parseAIJson(reply), clean = stripJson(reply, false) || (j ? 'Here is the setup.' : '');
+        if (!clean && !j) { setBody(el, '<span class="muted">Stopped.</span>', true); chatStore.pop(); saveChat(); }
+        else {
+          var label = null;
+          if (j) { try { label = drawAI(j, text); } catch (e2) { label = null; } }
+          setBody(el, md(clean), true); addActions(el, clean, label); pushStore('b', clean, label);
+          if (j && !label) { var n = el.querySelector('.macts'); if (n) n.insertAdjacentHTML('afterbegin', '<span class="drawn muted">No drawable setup in this reply</span>'); }
+        }
+      }
     } catch (e) {
-      pending.innerHTML = '<span class="err">' + esc(e.message) + '</span><br><span class="muted small">Falling back to built-in engine:</span>';
-      var r2 = builtinReply(text); addMsg('bot', md(r2.text));
-    } finally { state.busy = false; }
+      setBody(el, '<p class="err">' + esc(e.message) + '</p><p class="muted small">Using built-in mode for this question:</p>', true);
+      var r2 = builtinReply(text), el2 = newMsg('bot'); setBody(el2, md(r2.text), true); addActions(el2, r2.text, r2.drew); pushStore('b', r2.text, r2.drew);
+    } finally { state.busy = false; state.abort = null; setSendMode(false); toBottom(true); }
   }
 
   // ---------- settings ----------
+  var tmpPk = {};
+  function fillProviderFields(pv) {
+    var P = PROVIDERS[pv] || PROVIDERS.custom, s = tmpPk[pv] || {};
+    $('setBase').value = s.base || P.base; $('setModel').value = s.model || P.model; $('setKey').value = s.key || ''; $('setKey').placeholder = P.ph;
+    var dl = $('modelList'); dl.innerHTML = P.models.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('');
+    var kl = $('keyLink'); kl.hidden = !P.keyUrl; kl.href = P.keyUrl || '#'; kl.textContent = P.keyLabel || '';
+  }
   function openSettings() {
     var dlg = $('settingsDlg'), topic = (window.ATD_CONFIG && window.ATD_CONFIG.ntfyTopic) || '';
-    $('setProvider').value = settings.provider; $('setBase').value = settings.base; $('setModel').value = settings.model;
-    $('setKey').value = settings.key; $('setTd').value = settings.tdKey; $('setBal').value = settings.balance; $('setRisk').value = settings.riskPct; $('setAlertMin').value = settings.alertMin || 70;
+    tmpPk = JSON.parse(JSON.stringify(settings.pk || {}));
+    $('setProvider').innerHTML = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '">' + esc(PROVIDERS[k].label) + '</option>'; }).join('');
+    $('setProvider').value = settings.provider; $('setProvider').dataset.cur = settings.provider;
+    tmpPk[settings.provider] = { key: settings.key, base: settings.base, model: settings.model };
+    fillProviderFields(settings.provider);
+    $('setTd').value = settings.tdKey; $('setBal').value = settings.balance; $('setRisk').value = settings.riskPct; $('setAlertMin').value = settings.alertMin || 70;
     $('ntfyTopic').textContent = topic || 'not configured'; $('ntfyLink').href = 'https://ntfy.sh/' + encodeURIComponent(topic);
-    $('setProvider').onchange = function () { var p = PROVIDERS[$('setProvider').value]; if (p.base) { $('setBase').value = p.base; $('setModel').value = p.model; } };
+    $('setProvider').onchange = function () {
+      var old = this.dataset.cur; tmpPk[old] = { key: $('setKey').value.trim(), base: $('setBase').value.trim(), model: $('setModel').value.trim() };
+      this.dataset.cur = this.value; fillProviderFields(this.value);
+    };
     updNotifBtn();
     if (!dlg.open) dlg.showModal();
   }
@@ -331,11 +503,24 @@
     $('setSave').onclick = function (e) {
       e.preventDefault();
       var tdChanged = settings.tdKey !== $('setTd').value.trim();
-      settings = { provider: $('setProvider').value, base: $('setBase').value.trim() || PROVIDERS.xai.base, model: $('setModel').value.trim() || PROVIDERS.xai.model, key: $('setKey').value.trim(), tdKey: $('setTd').value.trim(), balance: +$('setBal').value || 10000, riskPct: +$('setRisk').value || 0.5, alertMin: Math.max(40, Math.min(90, +$('setAlertMin').value || 70)) };
+      var pv = $('setProvider').value, PV = PROVIDERS[pv] || PROVIDERS.custom;
+      tmpPk[pv] = { key: $('setKey').value.trim(), base: $('setBase').value.trim() || PV.base, model: $('setModel').value.trim() || PV.model };
+      settings = { provider: pv, base: tmpPk[pv].base, model: tmpPk[pv].model, key: tmpPk[pv].key, pk: tmpPk, tdKey: $('setTd').value.trim(), balance: +$('setBal').value || 10000, riskPct: +$('setRisk').value || 0.5, alertMin: Math.max(40, Math.min(90, +$('setAlertMin').value || 70)) };
       localStorage.setItem(LS, JSON.stringify(settings)); $('settingsDlg').close(); updateMode(); toast('Settings saved on this device', 'good');
       if (tdChanged && D.sym(prefs.symbol).src === 'twelve') loadMarket(); else if (state.drawn) renderPlan(state.drawn);
     };
-    $('setClear').onclick = function (e) { e.preventDefault(); settings.key = ''; settings.tdKey = ''; localStorage.setItem(LS, JSON.stringify(settings)); $('setKey').value = ''; $('setTd').value = ''; updateMode(); toast('Keys removed'); };
+    $('setClear').onclick = function (e) { e.preventDefault(); settings.key = ''; settings.tdKey = ''; settings.pk = {}; tmpPk = {}; localStorage.setItem(LS, JSON.stringify(settings)); $('setKey').value = ''; $('setTd').value = ''; updateMode(); toast('Keys removed'); };
+    $('setTest').onclick = async function (e) {
+      e.preventDefault();
+      var b = this, key = $('setKey').value.trim(), base = $('setBase').value.trim(), model = $('setModel').value.trim(), out = $('testOut');
+      if (!key) { out.textContent = 'Paste a key first.'; out.className = 'small err'; return; }
+      var saved = { base: settings.base, model: settings.model, key: settings.key, provider: settings.provider };
+      settings.base = base; settings.model = model; settings.key = key; settings.provider = $('setProvider').value;
+      b.disabled = true; out.textContent = 'Testing...'; out.className = 'small muted';
+      try { var t0 = Date.now(), reply = await callModel([{ role: 'user', content: 'Reply with the single word OK.' }], { maxTokens: 400 }); out.textContent = 'Connected (' + (Date.now() - t0) + ' ms): ' + reply.trim().slice(0, 40); out.className = 'small up'; }
+      catch (err) { out.textContent = err.message.slice(0, 260); out.className = 'small err'; }
+      finally { settings.base = saved.base; settings.model = saved.model; settings.key = saved.key; settings.provider = saved.provider; b.disabled = false; }
+    };
     $('setClose').onclick = function (e) { e.preventDefault(); $('settingsDlg').close(); };
     $('setX').onclick = function (e) { e.preventDefault(); $('settingsDlg').close(); };
     $('copyTopic').onclick = function (e) { e.preventDefault(); var t = $('ntfyTopic').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Topic copied', 'good'); }, function () { toast('Copy failed - long-press the topic to copy', true); }); };
@@ -410,8 +595,8 @@
     initControls(); initSettings(); initExport(); initKeys(); initInstall();
     $('retryBtn').onclick = function () { loadMarket(); };
     window.addEventListener('online', function () { if (!state.candles.length || $('chartErr').hidden === false) loadMarket(); });
-    addMsg('bot', md('Ask for a setup such as **"QM buy on gold"**, **"SMC order blocks"** or **"best trade now"**. I draw one strategy at a time with entry, SL and TP.'));
+    restoreChat();
     loadMarket();
   });
-  window.ATD = { showTab: showTab, state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext };
+  window.ATD = { showTab: showTab, state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext, md: md, store: function () { return chatStore; }, aiHistory: aiHistory, systemPrompt: systemPrompt };
 })();

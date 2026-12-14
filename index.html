@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://data-api.binance.vision" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -55,9 +55,10 @@
     <div id="tab-plan" class="tab active"><div id="planCard"><div class="skeleton"><i></i><i></i><i></i><i></i></div></div></div>
     <div id="tab-strats" class="tab"><div class="thead"><span>Strategy</span><span>Side</span><span>Conf</span><span>R:R</span></div><div id="stratList"></div><p class="muted small hint">Tap a row to draw only that strategy. ★ = Auto's pick.</p></div>
     <div id="tab-chat" class="tab chat">
-      <div id="chatLog"></div>
+      <div class="chathead"><span class="ct">Desk assistant</span><button id="chatClear" type="button" class="ghost sm" title="Clear chat">Clear chat</button></div>
+      <div id="chatLog" aria-live="polite"></div>
       <div id="chips" class="chips"></div>
-      <form id="chatForm"><textarea id="chatInput" rows="1" placeholder="Ask for a setup, e.g. QM buy on gold"></textarea><button class="primary send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></form>
+      <form id="chatForm"><textarea id="chatInput" rows="1" placeholder="Ask anything, or: draw QM"></textarea><button class="primary send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></form>
       <div id="chatMode" class="muted small"></div>
     </div>
   </aside>
@@ -97,10 +98,12 @@
     <section class="sect">
       <h4>AI chat</h4>
       <label>Provider
-        <select id="setProvider"><option value="xai">xAI (Grok)</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible</option></select></label>
-      <div class="row2"><label>Base URL <input id="setBase" placeholder="https://api.x.ai/v1" autocomplete="off"></label><label>Model <input id="setModel" placeholder="grok-4-latest" autocomplete="off"></label></div>
-      <label>API key <input id="setKey" type="password" placeholder="xai-..." autocomplete="off"></label>
-      <p class="muted small">Keys stay in this browser only.</p>
+        <select id="setProvider"></select></label>
+      <a id="keyLink" class="keylink" href="#" target="_blank" rel="noopener" hidden></a>
+      <div class="row2"><label>Base URL <input id="setBase" placeholder="https://generativelanguage.googleapis.com/v1beta/openai" autocomplete="off"></label><label>Model <input id="setModel" list="modelList" placeholder="gemini-3.5-flash-lite" autocomplete="off"><datalist id="modelList"></datalist></label></div>
+      <label>API key <input id="setKey" type="password" placeholder="AIza..." autocomplete="off"></label>
+      <div class="testrow"><button id="setTest" type="button" class="sec sm">Test connection</button><span id="testOut" class="small muted"></span></div>
+      <p class="muted small">Keys stay in this browser only (localStorage) and go straight to the provider. No key = built-in mode.</p>
     </section>
     <div class="btns"><button id="setClear" class="ghost">Remove keys</button><span></span><button id="setClose" class="sec">Cancel</button><button id="setSave" class="primary">Save</button></div>
   </form>
@@ -136,12 +139,13 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/config.js?v=4"></script>
-<script src="js/engine.js?v=4"></script>
-<script src="js/knowledge.js?v=4"></script>
-<script src="js/pine.js?v=4"></script>
-<script src="js/data.js?v=4"></script>
-<script src="js/chart.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/engine.js?v=5"></script>
+<script src="js/knowledge.js?v=5"></script>
+<script src="js/faq.js?v=5"></script>
+<script src="js/pine.js?v=5"></script>
+<script src="js/data.js?v=5"></script>
+<script src="js/chart.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

@@ -630,22 +630,40 @@
     return { zones: [], markers: markers, lines: [line], plan: plan };
   }
 
+  function stratQM(ctx) {
+    var cands = [
+      { t: 'buy', r: stratQMBuy(ctx), lbl: 'QM \u00b7 Buy' },
+      { t: 'sell', r: stratQMSell(ctx), lbl: 'QM \u00b7 Sell' },
+      { t: 'tr', r: stratQMTR(ctx), lbl: null }
+    ];
+    cands.forEach(function (c) { if (c.t === 'tr') c.lbl = c.r.label ? c.r.label.replace('QM TR (failed QM Buy -> Sell)', 'QM \u00b7 TR (failed Buy \u2192 Sell)').replace('QM TR (failed QM Sell -> Buy)', 'QM \u00b7 TR (failed Sell \u2192 Buy)') : 'QM \u00b7 TR'; });
+    // recency of the pattern (bar index of the QM break) for tie-breaking and "most recent valid"
+    var qs = findQMs(ctx);
+    function brkOf(c) { var m = c.r.lines && c.r.lines[0] && c.r.lines[0].data && c.r.lines[0].data.length ? c.r.lines[0].data[c.r.lines[0].data.length - 1].time : 0; return m; }
+    var live = cands.filter(function (c) { return c.r.plan; });
+    var pick = null;
+    var tr = live.filter(function (c) { return c.t === 'tr'; })[0];
+    if (tr) pick = tr;
+    else if (live.length) {
+      live.sort(function (x, y) { return (brkOf(y) - brkOf(x)) || (y.r.plan.confidence - x.r.plan.confidence); });
+      pick = live[0];
+    } else {
+      var drawn = cands.filter(function (c) { return (c.t !== 'tr') && c.r.zones.length; }).sort(function (x, y) { return brkOf(y) - brkOf(x); })[0] || cands.filter(function (c) { return c.r.zones.length; })[0];
+      if (drawn) pick = drawn;
+    }
+    if (!pick) return { zones: [], markers: [], lines: [], plan: null, note: 'No valid QM, QM TR flip or failed QM in the recent bars', qmType: null };
+    var r = pick.r; r.label = pick.lbl; r.qmType = pick.t;
+    if (r.plan) r.plan.qmType = pick.t;
+    if (!r.plan && !r.note) r.note = 'QM found but price has moved past the entry level; waiting for the next one';
+    return r;
+  }
+
   // ---------- registry ----------
   var STRATEGIES = [
+    { id: 'qm', name: 'QM', fn: stratQM, keywords: ['qm', 'quasimodo', 'qml', 'qm buy', 'qm sell', 'qm tr', 'qmtr', 'failed qm', 'qm trap', 'quasimodo trap', 'bullish qm', 'bearish qm', 'over and under'], desc: 'Quasimodo. Evaluates QM Buy, QM Sell and QM TR (failed-QM flip) and draws only the single best current setup: a live QM TR flip if a QM just failed, otherwise the most recent valid QM, ties broken by confidence.' },
+    { id: 'smc', name: 'SMC Order Blocks + BOS/CHoCH', fn: stratSMC, keywords: ['smc', 'order block', 'ob', 'bos', 'choch', 'structure', 'smart money', 'break of structure'], desc: 'Tracks market structure: close beyond the last swing = BOS (with trend) or CHoCH (trend flip). The last opposite candle before the break is the order block.' },
     { id: 'sr', name: 'Support & Resistance', fn: stratSR, keywords: ['support', 'resistance', 's/r', 'sr zone', 'key level', 'levels'], desc: 'Clusters swing highs/lows that price reacted to at least twice into zones. Buy rejection at support, sell rejection at resistance.' },
     { id: 'sd', name: 'Supply & Demand', fn: stratSD, keywords: ['supply', 'demand', 's&d', 'rally base', 'drop base'], desc: 'Finds small-bodied base candles followed by an impulsive move (>=1.2x ATR). Fresh, unbroken zones are where institutions likely left orders.' },
-    { id: 'smc', name: 'SMC Order Blocks + BOS/CHoCH', fn: stratSMC, keywords: ['smc', 'order block', 'ob', 'bos', 'choch', 'structure', 'smart money', 'break of structure'], desc: 'Tracks market structure: close beyond the last swing = BOS (with trend) or CHoCH (trend flip). The last opposite candle before the break is the order block.' },
-    { id: 'fvg', name: 'ICT Fair Value Gaps', fn: stratFVG, keywords: ['fvg', 'fair value', 'imbalance', 'ict', 'gap'], desc: 'Three-candle imbalances where candle 1 and candle 3 wicks do not overlap. Price often returns to rebalance them.' },
-    { id: 'sweep', name: 'Liquidity Sweep', fn: stratSweep, keywords: ['liquidity', 'sweep', 'stop hunt', 'grab', 'bsl', 'ssl', 'turtle soup'], desc: 'A wick takes out a prior swing high/low (where stops sit) and closes back inside - a classic reversal trigger.' },
-    { id: 'ema', name: 'EMA 20/50/200 Pullback', fn: stratEMA, keywords: ['ema', 'moving average', 'pullback', 'trend'], desc: 'Only trades when EMA 20/50/200 are stacked. Enters on a pullback to the EMA 20-50 band in the trend direction.' },
-    { id: 'breakout', name: 'Breakout & Retest', fn: stratBreakout, keywords: ['breakout', 'retest', 'break and retest', 'flip'], desc: 'A level is broken with a candle close, then retested from the other side (resistance becomes support or vice versa).' },
-    { id: 'fib', name: 'Fibonacci Golden Zone', fn: stratFib, keywords: ['fib', 'fibonacci', 'golden zone', '0.618', 'retracement', 'ote'], desc: 'Measures the last 120-bar swing and buys/sells the 0.5-0.618 retracement, stop beyond 0.786, targets the swing extreme and 1.272/1.618 extensions.' },
-    { id: 'rsi', name: 'RSI Divergence', fn: stratRSI, keywords: ['rsi', 'divergence', 'div', 'overbought', 'oversold'], desc: 'Price makes a lower low (higher high) while RSI(14) makes a higher low (lower high) - momentum is fading.' },
-    { id: 'qmbuy', name: 'QM Buy', fn: stratQMBuy, keywords: ['qm buy', 'quasimodo buy', 'bullish qm', 'qml buy', 'bullish quasimodo'], desc: 'Bullish Quasimodo: lower low (head) then a close above the prior high. Buy limit at the left-shoulder low (QML), stop below the head.' },
-    { id: 'qmsell', name: 'QM Sell', fn: stratQMSell, keywords: ['qm sell', 'quasimodo sell', 'bearish qm', 'qml sell', 'bearish quasimodo'], desc: 'Bearish Quasimodo: higher high (head) then a close below the prior low. Sell limit at the left-shoulder high (QML), stop above the head.' },
-    { id: 'qmtr', name: 'QM TR', fn: stratQMTR, keywords: ['qm tr', 'qmtr', 'failed qm', 'qm trap', 'quasimodo trap'], desc: 'Failed-QM reversal trap: when a QM Buy closes below its head it flips to a Sell (and a failed QM Sell flips to a Buy). Entry on the retest of the broken head, stop beyond the QML.' },
-    { id: 'trendline', name: 'Trendline', fn: stratTrendline, keywords: ['trendline', 'trend line', 'tl bounce', 'tl break'], desc: 'Auto trendline through 3+ swing touches. Trades the bounce off an intact line, or the break and retest of a broken one.' },
-    { id: 'session', name: 'London/NY Session Breakout', fn: stratSession, keywords: ['session', 'london', 'new york', 'ny', 'asia', 'asian range', 'open'], desc: 'Marks the Asia range (07:00-15:00 MYT) and trades the first London/NY candle close outside it.' }
   ];
 
   function runStrategy(id, candles, opts) {
@@ -657,7 +675,7 @@
     return finish(s, s.fn(ctx), ctx);
   }
   function finish(s, r, ctx) {
-    r.id = s.id; r.name = s.name; if (r.label) r.name = r.label; if (r.plan) { r.plan.strategy = s.id; r.plan.strategyName = s.name; } r.desc = s.desc; r.zones = r.zones || []; r.markers = r.markers || []; r.lines = r.lines || []; r.levels = r.levels || [];
+    r.id = s.id; r.name = s.name; if (r.label) r.name = r.label; if (r.plan) { r.plan.strategy = s.id; r.plan.strategyName = r.label || s.name; } r.desc = s.desc; r.zones = r.zones || []; r.markers = r.markers || []; r.lines = r.lines || []; r.levels = r.levels || [];
     r.zones.forEach(function (z) { z.top = rnd(z.top, ctx.dp); z.bottom = rnd(z.bottom, ctx.dp); });
     r.context = { close: ctx.close, atr: rnd(ctx.atr, ctx.dp), trend: ctx.trend, rsi: ctx.rsi[ctx.n - 1] == null ? null : Math.round(ctx.rsi[ctx.n - 1] * 10) / 10, dp: ctx.dp };
     return r;

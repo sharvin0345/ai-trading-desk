@@ -1,6 +1,6 @@
 /* AI Trading Desk service worker: app shell cache-first, data network-first */
-var VERSION = 'atd-v4';
-var SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=4', 'js/config.js?v=4', 'js/engine.js?v=4', 'js/knowledge.js?v=4', 'js/pine.js?v=4', 'js/data.js?v=4', 'js/chart.js?v=4', 'js/app.js?v=4',
+var VERSION = 'atd-v5';
+var SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=5', 'js/config.js?v=5', 'js/engine.js?v=5', 'js/knowledge.js?v=5', 'js/faq.js?v=5', 'js/pine.js?v=5', 'js/data.js?v=5', 'js/chart.js?v=5', 'js/app.js?v=5',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 var CDN = 'https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js';
 var DATA = /binance|twelvedata|okx\.com|kucoin/;
