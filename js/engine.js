@@ -142,7 +142,7 @@
       z.label = (z.type === 'support' ? 'Support' : 'Resistance') + ' x' + z.touches;
     });
     zones.sort(function (a, b) { return Math.abs((a.top + a.bottom) / 2 - ctx.close) - Math.abs((b.top + b.bottom) / 2 - ctx.close); });
-    return zones.slice(0, 8);
+    return zones.slice(0, 6);
   }
   function stratSR(ctx) {
     var zones = srLevels(ctx), last = ctx.last, A = ctx.atr;
@@ -183,7 +183,7 @@
     out.sort(function (a, b) { return b.i - a.i; });
     var keep = [];
     out.forEach(function (z) { if (!keep.some(function (q) { return q.type === z.type && z.bottom <= q.top && z.top >= q.bottom; })) keep.push(z); });
-    return keep.slice(0, 8);
+    return keep.slice(0, 6);
   }
   function stratSD(ctx) {
     var zs = sdZones(ctx), A = ctx.atr, last = ctx.last, plan = null;
@@ -231,8 +231,8 @@
   }
   function stratSMC(ctx) {
     var s = smcStructure(ctx), A = ctx.atr, last = ctx.last, plan = null;
-    var live = s.obs.filter(function (o) { return !o.mitigated; }).slice(-6);
-    var markers = s.events.slice(-10).map(function (e) {
+    var live = s.obs.filter(function (o) { return !o.mitigated; }).slice(-4);
+    var markers = s.events.slice(-6).map(function (e) {
       return { time: e.time, position: e.dir === 1 ? 'aboveBar' : 'belowBar', color: e.type === 'CHoCH' ? '#f59e0b' : (e.dir === 1 ? '#22c55e' : '#ef4444'), shape: e.dir === 1 ? 'arrowUp' : 'arrowDown', text: e.type };
     });
     var lastEv = s.events[s.events.length - 1];
@@ -272,7 +272,7 @@
         if (g.dir === -1 && c[m].high >= g.top) return false;
       }
       return true;
-    }).slice(-10);
+    }).slice(-6);
   }
   function stratFVG(ctx) {
     var gs = fvgs(ctx), A = ctx.atr, last = ctx.last, plan = null;
@@ -306,7 +306,7 @@
         sweeps.push({ dir: -1, i: i, time: c[i].time, level: ph.price, lvlTime: ph.time, extreme: c[i].high });
       });
     }
-    var markers = sweeps.map(function (s) { return { time: s.time, position: s.dir === 1 ? 'belowBar' : 'aboveBar', color: '#a855f7', shape: 'circle', text: s.dir === 1 ? 'Sweep SSL' : 'Sweep BSL' }; });
+    var markers = sweeps.slice(-4).map(function (s) { return { time: s.time, position: s.dir === 1 ? 'belowBar' : 'aboveBar', color: '#a855f7', shape: 'circle', text: s.dir === 1 ? 'SSL' : 'BSL' }; });
     var zones = sweeps.slice(-4).map(function (s) { return Z(s.level, s.extreme, s.lvlTime, s.time + ctx.tfSec * 10, s.dir === 1 ? 'bull_sweep' : 'bear_sweep', s.dir === 1 ? 'Sell-side liquidity taken' : 'Buy-side liquidity taken'); });
     var lastS = sweeps[sweeps.length - 1], plan = null;
     if (lastS && lastS.i >= n - 12) {
@@ -415,7 +415,7 @@
     if (found) {
       var d = found.dir, dir = d === 1 ? 'long' : 'short';
       markers.push({ time: found.p1.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#facc15', shape: 'circle', text: 'RSI ' + R[found.p1.i].toFixed(0) });
-      markers.push({ time: found.p2.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#facc15', shape: d === 1 ? 'arrowUp' : 'arrowDown', text: (d === 1 ? 'Bull' : 'Bear') + ' div RSI ' + R[found.p2.i].toFixed(0) });
+      markers.push({ time: found.p2.time, position: d === 1 ? 'belowBar' : 'aboveBar', color: '#facc15', shape: d === 1 ? 'arrowUp' : 'arrowDown', text: 'Div ' + R[found.p2.i].toFixed(0) });
       zones.push(Z(found.p2.price, found.p2.price + d * A * 0.5, found.p1.time, null, d === 1 ? 'div_long' : 'div_short', (d === 1 ? 'Bullish' : 'Bearish') + ' RSI divergence'));
       var valid = d === 1 ? ctx.close > found.p2.price : ctx.close < found.p2.price;
       if (valid) plan = makePlan(ctx, { strategy: 'rsi', dir: dir, status: 'active', entry: ctx.close, sl: found.p2.price - d * A * 0.3, base: 44 + (n - 1 - found.p2.i <= 8 ? 6 : 0), reasons: ['Price ' + (d === 1 ? 'lower low' : 'higher high') + ' but RSI ' + (d === 1 ? 'higher low' : 'lower high') + ' (' + R[found.p1.i].toFixed(0) + ' -> ' + R[found.p2.i].toFixed(0) + ')'], targets: zoneTargets(srLevels(ctx), dir, ctx.close) });
@@ -444,7 +444,7 @@
     var sl, wide = (hi - lo) > A * 4;
     if (br) {
       var hr = ((br.k.time + MYT) % 86400) / 3600, sess = hr >= 21 || hr < 2 ? 'NY' : 'London';
-      markers.push({ time: br.k.time, position: br.dir === 1 ? 'aboveBar' : 'belowBar', color: '#38bdf8', shape: br.dir === 1 ? 'arrowUp' : 'arrowDown', text: sess + ' breakout' });
+      markers.push({ time: br.k.time, position: br.dir === 1 ? 'aboveBar' : 'belowBar', color: '#38bdf8', shape: br.dir === 1 ? 'arrowUp' : 'arrowDown', text: sess + ' BO' });
       var dir = br.dir === 1 ? 'long' : 'short';
       var buf = Math.min((hi - lo) / 2, A * 1.5);
       sl = br.dir === 1 ? hi - buf - A * 0.2 : lo + buf + A * 0.2;
@@ -460,6 +460,176 @@
     return { zones: zones, markers: markers, plan: plan };
   }
 
+
+  // ---------- 11-14. Quasimodo (QM Buy / QM Sell / QM TR) + Trendline ----------
+  function swingSeq(c, L) {
+    var p = pivots(c, L, L), out = [];
+    var all = p.highs.map(function (x) { return { i: x.i, price: x.price, time: x.time, t: 'H' }; })
+      .concat(p.lows.map(function (x) { return { i: x.i, price: x.price, time: x.time, t: 'L' }; }))
+      .sort(function (a, b) { return a.i - b.i; });
+    all.forEach(function (s) {
+      var last = out[out.length - 1];
+      if (last && last.t === s.t) { if ((s.t === 'H' && s.price > last.price) || (s.t === 'L' && s.price < last.price)) out[out.length - 1] = s; }
+      else out.push(s);
+    });
+    return out;
+  }
+  function findQMs(ctx) {
+    var c = ctx.c, n = ctx.n, A = ctx.atr, s = swingSeq(c, 3), res = [];
+    for (var k = 0; k + 2 < s.length; k++) {
+      var a = s[k], b = s[k + 1], d = s[k + 2];
+      var bullQ = a.t === 'L' && b.t === 'H' && d.t === 'L' && d.price < a.price - A * 0.2;
+      var bearQ = a.t === 'H' && b.t === 'L' && d.t === 'H' && d.price > a.price + A * 0.2;
+      if (!bullQ && !bearQ) continue;
+      var brk = -1;
+      for (var m = d.i + 1; m < n && m <= d.i + 60; m++) {
+        if (bullQ && c[m].close > b.price) { brk = m; break; }
+        if (bearQ && c[m].close < b.price) { brk = m; break; }
+        if (bullQ && c[m].close < d.price) break;
+        if (bearQ && c[m].close > d.price) break;
+      }
+      if (brk < 0) continue;
+      var failAt = -1, filled = -1;
+      for (var m2 = brk + 1; m2 < n; m2++) {
+        if (bullQ) { if (c[m2].close < d.price) { failAt = m2; break; } if (filled < 0 && c[m2].low <= a.price) filled = m2; }
+        else { if (c[m2].close > d.price) { failAt = m2; break; } if (filled < 0 && c[m2].high >= a.price) filled = m2; }
+      }
+      res.push({ dir: bullQ ? 1 : -1, prev: s[k - 1] || null, ls: a, mid: b, head: d, brk: brk, filled: filled, failAt: failAt });
+    }
+    return res;
+  }
+  function qmDrawing(ctx, q, faded) {
+    var c = ctx.c, A = ctx.atr, bullQ = q.dir === 1, col = faded ? '#6b7280' : '#d4a017';
+    var pts = [];
+    if (q.prev) pts.push({ time: q.prev.time, value: q.prev.price });
+    pts.push({ time: q.ls.time, value: q.ls.price }, { time: q.mid.time, value: q.mid.price }, { time: q.head.time, value: q.head.price }, { time: c[q.brk].time, value: c[q.brk].close });
+    var markers = [
+      { time: q.ls.time, position: bullQ ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', text: 'LS' },
+      { time: q.head.time, position: bullQ ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', text: 'Head' },
+      { time: c[q.brk].time, position: bullQ ? 'aboveBar' : 'belowBar', color: col, shape: bullQ ? 'arrowUp' : 'arrowDown', text: 'QM break' }
+    ];
+    var L = q.ls.price;
+    var zone = Z(bullQ ? L + A * 0.25 : L - A * 0.25, bullQ ? L - A * 0.1 : L + A * 0.1, q.ls.time, null, faded ? 'qml_faded' : (bullQ ? 'qml_long' : 'qml_short'), faded ? 'Failed QML' : 'QML ' + rnd(L, ctx.dp));
+    return { line: { name: faded ? 'Failed QM' : 'QM', color: col, data: pts, pine: true, style: faded ? 'dashed' : 'solid' }, markers: markers, zone: zone };
+  }
+  function qmTargets(ctx, dir, from) {
+    var p = pivots(ctx.c, 4, 4), lv = dir === 'long' ? p.highs.map(function (x) { return x.price; }).filter(function (v) { return v > from; }) : p.lows.map(function (x) { return x.price; }).filter(function (v) { return v < from; });
+    return lv.concat(zoneTargets(srLevels(ctx), dir, from));
+  }
+  function qmSetup(ctx, q, id, label) {
+    var A = ctx.atr, last = ctx.last, n = ctx.n, bullQ = q.dir === 1, L = q.ls.price, dir = bullQ ? 'long' : 'short';
+    var dr = qmDrawing(ctx, q, false), plan = null, age = n - 1 - q.brk;
+    var atLevel = bullQ ? (last.low <= L + A * 0.2 && last.close > L - A * 0.1) : (last.high >= L - A * 0.2 && last.close < L + A * 0.1);
+    var act = atLevel && (bullQ ? bull(last) : bear(last));
+    var waiting = bullQ ? ctx.close > L : ctx.close < L;
+    if (act || waiting) plan = makePlan(ctx, {
+      strategy: id, dir: dir, status: act ? 'active' : 'pending', entry: act ? ctx.close : L,
+      sl: bullQ ? q.head.price - A * 0.3 : q.head.price + A * 0.3, base: 50 + (q.filled < 0 ? 6 : 0) + (age <= 30 ? 4 : 0),
+      reasons: [label + ': ' + (bullQ ? 'lower low (head ' + rnd(q.head.price, ctx.dp) + ') then close above ' : 'higher high (head ' + rnd(q.head.price, ctx.dp) + ') then close below ') + rnd(q.mid.price, ctx.dp), 'Entry at QML (left shoulder) ' + rnd(L, ctx.dp) + (q.filled < 0 ? ' - first retest' : ' - already retested once'), 'Stop beyond the head'],
+      targets: qmTargets(ctx, dir, L)
+    });
+    return { zones: [dr.zone], markers: dr.markers, lines: [dr.line], plan: plan };
+  }
+  function latestQM(ctx, dir, needValid) {
+    var qs = findQMs(ctx).filter(function (q) { return q.dir === dir && q.brk >= ctx.n - 120 && (!needValid || q.failAt < 0); });
+    return qs[qs.length - 1] || null;
+  }
+  function stratQMBuy(ctx) {
+    var q = latestQM(ctx, 1, true);
+    if (!q) return { zones: [], markers: [], plan: null, note: 'No active bullish QM in the last 120 bars' };
+    return qmSetup(ctx, q, 'qmbuy', 'Bullish QM');
+  }
+  function stratQMSell(ctx) {
+    var q = latestQM(ctx, -1, true);
+    if (!q) return { zones: [], markers: [], plan: null, note: 'No active bearish QM in the last 120 bars' };
+    return qmSetup(ctx, q, 'qmsell', 'Bearish QM');
+  }
+  function stratQMTR(ctx) {
+    var c = ctx.c, n = ctx.n, A = ctx.atr, last = ctx.last;
+    var qs = findQMs(ctx).filter(function (q) { return q.failAt >= 0 && q.failAt >= n - 40; });
+    var q = qs[qs.length - 1];
+    if (!q) return { zones: [], markers: [], plan: null, note: 'No failed QM in the last 40 bars' };
+    var failedBuy = q.dir === 1, dir = failedBuy ? 'short' : 'long', H = q.head.price, L = q.ls.price;
+    var dr = qmDrawing(ctx, q, true);
+    var sl = failedBuy ? Math.max(L, H) + A * 0.3 : Math.min(L, H) - A * 0.3;
+    var stopped = false, retest = -1;
+    for (var m = q.failAt + 1; m < n; m++) {
+      if (failedBuy) { if (c[m].high > sl) { stopped = true; break; } if (c[m].high >= H - A * 0.2) retest = m; }
+      else { if (c[m].low < sl) { stopped = true; break; } if (c[m].low <= H + A * 0.2) retest = m; }
+    }
+    var lbl = failedBuy ? 'QM TR (failed QM Buy -> Sell)' : 'QM TR (failed QM Sell -> Buy)';
+    var markers = dr.markers.concat([{ time: c[q.failAt].time, position: failedBuy ? 'aboveBar' : 'belowBar', color: failedBuy ? '#ef4444' : '#22c55e', shape: failedBuy ? 'arrowDown' : 'arrowUp', text: 'QM failed' }]);
+    var zones = [dr.zone, Z(H + A * 0.15, H - A * 0.15, q.head.time, null, failedBuy ? 'qmtr_short' : 'qmtr_long', 'Broken head - flip level')];
+    var plan = null;
+    if (!stopped) {
+      var act = (retest >= n - 4 || q.failAt >= n - 2) && (failedBuy ? bear(last) && ctx.close < H : bull(last) && ctx.close > H);
+      var waiting = failedBuy ? ctx.close < H : ctx.close > H;
+      if (act || waiting) plan = makePlan(ctx, {
+        strategy: 'qmtr', dir: dir, status: act ? 'active' : 'pending', entry: act ? ctx.close : H, sl: sl, base: 52 + (n - 1 - q.failAt <= 10 ? 4 : 0),
+        reasons: [lbl, (failedBuy ? 'Candle closed below the QM head ' : 'Candle closed above the QM head ') + rnd(H, ctx.dp) + ' ' + (n - 1 - q.failAt) + ' bars ago - trapped traders', retest > 0 ? 'Head level retested from the other side' : 'Entry on retest of the broken head', 'Stop beyond the QML plus ATR buffer'],
+        targets: qmTargets(ctx, dir, H)
+      });
+    }
+    return { zones: zones, markers: markers, lines: [dr.line], plan: plan, label: lbl, note: stopped ? 'Flip trade already stopped out' : null };
+  }
+  function findTrendline(ctx) {
+    var c = ctx.c, n = ctx.n, A = ctx.atr, p = pivots(c, 4, 4), tol = A * 0.3, best = null;
+    [['L', p.lows], ['H', p.highs]].forEach(function (pair) {
+      var t = pair[0], pts = pair[1].filter(function (x) { return x.i >= n - 220; });
+      for (var ai = 0; ai < pts.length; ai++) for (var bi = ai + 1; bi < pts.length; bi++) {
+        var a = pts[ai], b = pts[bi];
+        if (b.i - a.i < 8) continue;
+        if (t === 'L' && b.price <= a.price) continue;
+        if (t === 'H' && b.price >= a.price) continue;
+        var slope = (b.price - a.price) / (b.i - a.i), val = function (i) { return a.price + slope * (i - a.i); };
+        var brokenAt = -1;
+        for (var m = a.i; m < n; m++) {
+          if (t === 'L' && c[m].close < val(m) - A * 0.3) { brokenAt = m; break; }
+          if (t === 'H' && c[m].close > val(m) + A * 0.3) { brokenAt = m; break; }
+        }
+        if (brokenAt >= 0 && (brokenAt <= b.i || brokenAt < n - 25)) continue;
+        var end = brokenAt >= 0 ? brokenAt : n;
+        var touches = pts.filter(function (x) { return x.i >= a.i && x.i < end && Math.abs(x.price - val(x.i)) <= tol; });
+        if (touches.length < 3) continue;
+        var score = touches.length * 10 + touches[touches.length - 1].i / n * 8;
+        if (!best || score > best.score) best = { t: t, a: a, b: b, slope: slope, val: val, touches: touches, brokenAt: brokenAt, score: score };
+      }
+    });
+    return best;
+  }
+  function stratTrendline(ctx) {
+    var c = ctx.c, n = ctx.n, A = ctx.atr, last = ctx.last, tl = findTrendline(ctx);
+    if (!tl) return { zones: [], markers: [], plan: null, note: 'No trendline with 3+ swing touches' };
+    var sup = tl.t === 'L', now = tl.val(n - 1), col = sup ? '#22c55e' : '#ef4444';
+    var line = { name: sup ? 'Rising trendline' : 'Falling trendline', color: col, data: [{ time: tl.a.time, value: tl.a.price }, { time: c[n - 1].time, value: now }], pine: true, extend: true, style: 'solid' };
+    var markers = tl.touches.slice(-5).map(function (x) { return { time: x.time, position: sup ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', text: 'T' }; });
+    var plan = null, base = 46 + Math.min(3, tl.touches.length - 3) * 4;
+    if (tl.brokenAt < 0) {
+      var near = sup ? (last.low <= now + A * 0.3 && last.close >= now - A * 0.1) : (last.high >= now - A * 0.3 && last.close <= now + A * 0.1);
+      var act = near && (sup ? bull(last) : bear(last)), lo5 = Math.min.apply(null, c.slice(-5).map(function (k) { return k.low; })), hi5 = Math.max.apply(null, c.slice(-5).map(function (k) { return k.high; }));
+      plan = makePlan(ctx, {
+        strategy: 'trendline', dir: sup ? 'long' : 'short', status: act ? 'active' : 'pending', entry: act ? ctx.close : now,
+        sl: sup ? (act ? Math.min(lo5, now) : now) - A * 0.6 : (act ? Math.max(hi5, now) : now) + A * 0.6, base: base,
+        reasons: [(sup ? 'Rising support' : 'Falling resistance') + ' trendline with ' + tl.touches.length + ' swing touches', act ? 'Bounce candle off the line' : 'Limit at the line - wait for the touch'],
+        targets: zoneTargets(srLevels(ctx), sup ? 'long' : 'short', now)
+      });
+    } else {
+      markers.push({ time: c[tl.brokenAt].time, position: sup ? 'belowBar' : 'aboveBar', color: '#38bdf8', shape: sup ? 'arrowDown' : 'arrowUp', text: 'TL break' });
+      var retest = -1, ext = sup ? -Infinity : Infinity;
+      for (var m = tl.brokenAt + 1; m < n; m++) {
+        if (sup) { ext = Math.max(ext, c[m].high); if (c[m].high >= tl.val(m) - A * 0.2) retest = m; }
+        else { ext = Math.min(ext, c[m].low); if (c[m].low <= tl.val(m) + A * 0.2) retest = m; }
+      }
+      var dir = sup ? 'short' : 'long', valid = sup ? ctx.close < now + A * 0.3 : ctx.close > now - A * 0.3;
+      if (valid) {
+        var act2 = retest >= n - 4 && (sup ? bear(last) && ctx.close < now : bull(last) && ctx.close > now);
+        var slp = sup ? Math.max(isFinite(ext) ? ext : now, now) + A * 0.3 : Math.min(isFinite(ext) ? ext : now, now) - A * 0.3;
+        plan = makePlan(ctx, { strategy: 'trendline', dir: dir, status: act2 ? 'active' : 'pending', entry: act2 ? ctx.close : now, sl: slp, base: base + (retest > 0 ? 4 : 0), reasons: ['Trendline (' + tl.touches.length + ' touches) broken ' + (n - 1 - tl.brokenAt) + ' bars ago', retest > 0 ? 'Line retested from the other side' : 'Wait for retest of the broken line'], targets: zoneTargets(srLevels(ctx), dir, now) });
+      }
+    }
+    return { zones: [], markers: markers, lines: [line], plan: plan };
+  }
+
   // ---------- registry ----------
   var STRATEGIES = [
     { id: 'sr', name: 'Support & Resistance', fn: stratSR, keywords: ['support', 'resistance', 's/r', 'sr zone', 'key level', 'levels'], desc: 'Clusters swing highs/lows that price reacted to at least twice into zones. Buy rejection at support, sell rejection at resistance.' },
@@ -471,6 +641,10 @@
     { id: 'breakout', name: 'Breakout & Retest', fn: stratBreakout, keywords: ['breakout', 'retest', 'break and retest', 'flip'], desc: 'A level is broken with a candle close, then retested from the other side (resistance becomes support or vice versa).' },
     { id: 'fib', name: 'Fibonacci Golden Zone', fn: stratFib, keywords: ['fib', 'fibonacci', 'golden zone', '0.618', 'retracement', 'ote'], desc: 'Measures the last 120-bar swing and buys/sells the 0.5-0.618 retracement, stop beyond 0.786, targets the swing extreme and 1.272/1.618 extensions.' },
     { id: 'rsi', name: 'RSI Divergence', fn: stratRSI, keywords: ['rsi', 'divergence', 'div', 'overbought', 'oversold'], desc: 'Price makes a lower low (higher high) while RSI(14) makes a higher low (lower high) - momentum is fading.' },
+    { id: 'qmbuy', name: 'QM Buy', fn: stratQMBuy, keywords: ['qm buy', 'quasimodo buy', 'bullish qm', 'qml buy', 'bullish quasimodo'], desc: 'Bullish Quasimodo: lower low (head) then a close above the prior high. Buy limit at the left-shoulder low (QML), stop below the head.' },
+    { id: 'qmsell', name: 'QM Sell', fn: stratQMSell, keywords: ['qm sell', 'quasimodo sell', 'bearish qm', 'qml sell', 'bearish quasimodo'], desc: 'Bearish Quasimodo: higher high (head) then a close below the prior low. Sell limit at the left-shoulder high (QML), stop above the head.' },
+    { id: 'qmtr', name: 'QM TR', fn: stratQMTR, keywords: ['qm tr', 'qmtr', 'failed qm', 'qm trap', 'quasimodo trap'], desc: 'Failed-QM reversal trap: when a QM Buy closes below its head it flips to a Sell (and a failed QM Sell flips to a Buy). Entry on the retest of the broken head, stop beyond the QML.' },
+    { id: 'trendline', name: 'Trendline', fn: stratTrendline, keywords: ['trendline', 'trend line', 'tl bounce', 'tl break'], desc: 'Auto trendline through 3+ swing touches. Trades the bounce off an intact line, or the break and retest of a broken one.' },
     { id: 'session', name: 'London/NY Session Breakout', fn: stratSession, keywords: ['session', 'london', 'new york', 'ny', 'asia', 'asian range', 'open'], desc: 'Marks the Asia range (07:00-15:00 MYT) and trades the first London/NY candle close outside it.' }
   ];
 
@@ -483,7 +657,7 @@
     return finish(s, s.fn(ctx), ctx);
   }
   function finish(s, r, ctx) {
-    r.id = s.id; r.name = s.name; r.desc = s.desc; r.zones = r.zones || []; r.markers = r.markers || []; r.lines = r.lines || []; r.levels = r.levels || [];
+    r.id = s.id; r.name = s.name; if (r.label) r.name = r.label; if (r.plan) { r.plan.strategy = s.id; r.plan.strategyName = s.name; } r.desc = s.desc; r.zones = r.zones || []; r.markers = r.markers || []; r.lines = r.lines || []; r.levels = r.levels || [];
     r.zones.forEach(function (z) { z.top = rnd(z.top, ctx.dp); z.bottom = rnd(z.bottom, ctx.dp); });
     r.context = { close: ctx.close, atr: rnd(ctx.atr, ctx.dp), trend: ctx.trend, rsi: ctx.rsi[ctx.n - 1] == null ? null : Math.round(ctx.rsi[ctx.n - 1] * 10) / 10, dp: ctx.dp };
     return r;
@@ -499,8 +673,8 @@
       results.forEach(function (o) {
         if (o === r) return;
         var hit = o.zones.some(function (z) { var zc = zoneColor(z.type), against = (zc === '#22c55e' && p.direction === 'short') || (zc === '#ef4444' && p.direction === 'long'); return !against && p.entry <= z.top + tol && p.entry >= z.bottom - tol; });
-        if (hit) { bonus += 4; conf.push(o.name + ' zone at entry'); }
-        if (o.plan) { if (o.plan.direction === p.direction) { bonus += 2; conf.push(o.name + ' agrees (' + p.direction + ')'); } else bonus -= 3; }
+        if (hit) { bonus += 4; conf.push('zone'); }
+        if (o.plan) { if (o.plan.direction === p.direction) { bonus += 2; conf.push('agree'); } else bonus -= 3; }
       });
       bonus = Math.max(-15, Math.min(18, bonus));
       r.confluence = { score: Math.max(5, Math.min(90, p.confidence + bonus)), bonus: bonus, with: conf };
@@ -508,15 +682,11 @@
     plans.sort(function (a, b) { return b.confluence.score - a.confluence.score; });
     var best = plans[0] || null, zones = [], markers = [], levels = [], lines = [];
     if (best) {
+      // single-strategy drawing: only the winning strategy's own objects
       zones = best.zones.slice(); markers = best.markers.slice(); levels = best.levels || []; lines = best.lines || [];
-      results.forEach(function (o) {
-        if (o === best) return;
-        o.zones.forEach(function (z) { var zc = zoneColor(z.type), against = (zc === '#22c55e' && best.plan.direction === 'short') || (zc === '#ef4444' && best.plan.direction === 'long'); if (!against && best.plan.entry <= z.top + tol && best.plan.entry >= z.bottom - tol) zones.push(z); });
-      });
-      var smc = results.filter(function (r) { return r.id === 'smc'; })[0];
-      if (smc && best.id !== 'smc') markers = markers.concat(smc.markers.slice(-4));
     }
-    var plan = best ? Object.assign({}, best.plan, { confidence: best.confluence.score, reasons: best.plan.reasons.concat(best.confluence.with.slice(0, 5)), strategy: best.id }) : null;
+    var agreeN = best ? best.confluence.with.filter(function (x) { return x === 'agree'; }).length : 0, zoneN = best ? best.confluence.with.filter(function (x) { return x === 'zone'; }).length : 0;
+    var plan = best ? Object.assign({}, best.plan, { confidence: best.confluence.score, ownConfidence: best.plan.confidence, reasons: best.plan.reasons.concat(['Selected by Auto: ' + agreeN + ' other strategies point the same way' + (zoneN ? ', ' + zoneN + ' have a zone at this entry' : '') + ' (score ' + best.confluence.score + '%)']), strategy: best.id, strategyName: best.name }) : null;
     return {
       id: 'auto', name: 'Auto (best confluence)', desc: 'Runs every strategy and picks the setup with the most confluence.',
       zones: zones, markers: markers, levels: levels, lines: lines, plan: plan, best: best ? best.id : null, bestName: best ? best.name : null,
@@ -541,9 +711,11 @@
     if (/session|asia/.test(t)) return '#a78bfa';
     if (/ema/.test(t)) return '#38bdf8';
     if (/golden|fib/.test(t)) return '#f59e0b';
+    if (/faded/.test(t)) return '#6b7280';
     if (/support|demand|bull|long|buy|ssl/.test(t)) return '#22c55e';
     if (/resist|supply|bear|short|sell|bsl/.test(t)) return '#ef4444';
     return '#f59e0b';
   }
   root.Engine = { zoneColor: zoneColor, STRATEGIES: STRATEGIES, runStrategy: runStrategy, matchStrategy: matchStrategy, buildContext: buildContext, ema: ema, rsi: rsi, atr: atrArr, pivots: pivots, decimals: decimals, round: rnd };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

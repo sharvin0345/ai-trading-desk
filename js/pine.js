@@ -44,14 +44,22 @@
         if (isFinite(t)) pl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(t) + ', color.new(#22c55e, 0), line.style_dotted, "TP' + (i + 1) + '")');
       });
     }
+    var sl2 = [];
+    (a.lines || []).filter(function (ln) { return ln.pine && ln.data && ln.data.length > 1; }).slice(0, 4).forEach(function (ln) {
+      for (var q = 0; q + 1 < ln.data.length; q++) {
+        var p1 = ln.data[q], p2 = ln.data[q + 1], ext = ln.extend && q + 2 === ln.data.length;
+        sl2.push('        line.new(' + Math.round(p1.time * 1000) + ', ' + num(p1.value) + ' + off, ' + Math.round(p2.time * 1000) + ', ' + num(p2.value) + ' + off, xloc = xloc.bar_time, extend = ' + (ext ? 'extend.right' : 'extend.none') + ', color = color.new(' + (ln.color || '#d4a017') + ', 0), style = ' + (ln.style === 'dashed' ? 'line.style_dashed' : 'line.style_solid') + ', width = 2)');
+      }
+    });
     levels.forEach(function (lv) {
       fl.push('        f_level(' + x1 + ', ' + lastMs + ', ' + num(lv.price) + ', color.new(#94a3b8, 0), line.style_dotted, "' + esc(lv.label) + '")');
     });
-    if (zl.length || pl.length || fl.length) {
+    if (zl.length || pl.length || fl.length || sl2.length) {
       L.push('if barstate.isfirst');
       if (zl.length) { L.push('    if showZones'); L = L.concat(zl); }
       if (pl.length) { L.push('    if showPlan'); L = L.concat(pl); }
       if (fl.length) { L.push('    if showFib'); L = L.concat(fl); }
+      if (sl2.length) { L.push('    if showZones'); L = L.concat(sl2); }
       L.push('');
     }
     if (plan && isFinite(plan.entry)) {

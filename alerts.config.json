@@ -1,0 +1,19 @@
+{
+  "_help": "Edit and push to change alerts. strategies: list of ids or \"all\". statuses: \"active\" = trigger live now, \"pending\" = limit order waiting. Quiet hours are MYT (UTC+8).",
+  "symbol": "PAXGUSDT",
+  "timeframe": "15m",
+  "trendTimeframe": "1h",
+  "trendFilter": true,
+  "minConfidence": 70,
+  "strategies": "all",
+  "statuses": [
+    "active"
+  ],
+  "cooldownMinutes": 180,
+  "quietHours": {
+    "enabled": false,
+    "start": "02:00",
+    "end": "07:00"
+  },
+  "siteUrl": "https://sharvin0345.github.io/ai-trading-desk/"
+}

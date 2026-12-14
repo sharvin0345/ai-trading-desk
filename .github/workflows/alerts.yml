@@ -1,0 +1,41 @@
+name: Setup alerts
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send a test notification'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: setup-alerts
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Restore alert state
+        uses: actions/cache/restore@v4
+        with:
+          path: .alerts-state
+          key: alerts-state-${{ github.run_id }}
+          restore-keys: alerts-state-
+      - name: Scan strategies and notify
+        env:
+          NTFY_TOPIC: ${{ vars.NTFY_TOPIC }}
+          TEST: ${{ inputs.test && '1' || '' }}
+        run: node scripts/alerts.mjs
+      - name: Save alert state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .alerts-state
+          key: alerts-state-${{ github.run_id }}
