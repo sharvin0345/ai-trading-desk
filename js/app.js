@@ -26,30 +26,41 @@
   function tfSec() { return D.TF[prefs.tf].sec; }
   function savePrefs() { localStorage.setItem(PREF, JSON.stringify(prefs)); }
 
+  var SHORT = { auto: 'Auto', sr: 'S/R', sd: 'Supply/Demand', smc: 'SMC', fvg: 'FVG', sweep: 'Sweep', ema: 'EMA', breakout: 'Breakout', fib: 'Fib', rsi: 'RSI Div', session: 'Session' };
+  var SYMSHORT = { PAXGUSDT: 'Gold \u00b7 PAXG', BTCUSDT: 'BTC/USDT', ETHUSDT: 'ETH/USDT', SOLUSDT: 'SOL/USDT' };
+  function updSym() { var s = D.sym(prefs.symbol); $('symShort').textContent = SYMSHORT[s.id] || s.id; $('symbol').title = s.label; }
+  function markChips(id) { Array.prototype.forEach.call($('stratChips').children, function (b) { var on = b.dataset.id === id; b.classList.toggle('on', on); if (on) { var p = b.parentNode; p.scrollLeft = Math.max(0, b.offsetLeft - p.clientWidth / 2 + b.offsetWidth / 2); } }); }
+  function showTab(name) {
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('active', x.dataset.tab === name); });
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('active', x.id === 'tab-' + name); });
+  }
+  function toChart() { if (window.innerWidth < 981) window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function addViewLink(msgEl) { var b = document.createElement('button'); b.type = 'button'; b.className = 'viewchart'; b.textContent = 'View on chart \u2191'; b.onclick = toChart; msgEl.appendChild(b); }
+
   // ---------- UI setup ----------
   function initControls() {
     var s = $('symbol');
     D.SYMBOLS.forEach(function (x) { var o = document.createElement('option'); o.value = x.id; o.textContent = x.label; s.appendChild(o); });
-    s.value = prefs.symbol; s.onchange = function () { prefs.symbol = s.value; savePrefs(); loadMarket(); };
+    s.value = prefs.symbol; updSym();
+    s.onchange = function () { prefs.symbol = s.value; savePrefs(); updSym(); loadMarket(); };
     var tfs = $('tfs');
     Object.keys(D.TF).forEach(function (k) {
       var b = document.createElement('button'); b.textContent = k; b.dataset.tf = k; if (k === prefs.tf) b.className = 'on';
       b.onclick = function () { prefs.tf = k; savePrefs(); Array.prototype.forEach.call(tfs.children, function (x) { x.className = x.dataset.tf === k ? 'on' : ''; }); loadMarket(); };
       tfs.appendChild(b);
     });
-    var st = $('strategy');
-    [{ id: 'auto', name: 'Auto (best confluence)' }].concat(E.STRATEGIES).forEach(function (x) { var o = document.createElement('option'); o.value = x.id; o.textContent = x.name; st.appendChild(o); });
-    st.value = prefs.strategy; st.onchange = function () { prefs.strategy = st.value; savePrefs(); analyze(st.value); };
-    $('analyze').onclick = function () { analyze(st.value); };
+    var sc = $('stratChips');
+    [{ id: 'auto', name: 'Auto' }].concat(E.STRATEGIES).forEach(function (x) {
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.id = x.id; b.textContent = SHORT[x.id] || x.name; b.title = x.name;
+      b.onclick = function () { prefs.strategy = x.id; savePrefs(); analyze(x.id); showTab('plan'); };
+      sc.appendChild(b);
+    });
+    markChips(prefs.strategy);
+    $('analyze').onclick = function () { analyze(prefs.strategy); showTab('plan'); };
     $('exportBtn').onclick = openExport;
     $('settingsBtn').onclick = openSettings;
     $('clearBtn').onclick = function () { view.clear(); state.drawn = null; renderPlan(null); };
-    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
-      b.onclick = function () {
-        Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('active', x === b); });
-        Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('active', x.id === 'tab-' + b.dataset.tab); });
-      };
-    });
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
     var chips = ['Best setup now (auto)', 'SMC order blocks', 'Fair value gaps', 'Liquidity sweep', 'Supply & demand', 'Fib golden zone', 'Session breakout', 'Support resistance', 'EMA pullback', 'RSI divergence', 'Breakout retest'];
     chips.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = function () { $('chatInput').value = 'Draw ' + c.toLowerCase() + ' with entry, SL and TP'; sendChat(); }; $('chips').appendChild(b); });
     $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat(); };
@@ -90,7 +101,8 @@
   function updatePrice() {
     var c = state.candles, n = c.length; if (!n) return;
     var last = c[n - 1], ref = c[Math.max(0, n - 1 - Math.round(86400 / tfSec()))] || c[0], ch = (last.close - ref.open) / ref.open * 100;
-    $('price').innerHTML = '<b>' + f(last.close) + '</b> <span class="' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%</span> <span class="muted">' + window.fmtMYT(last.time, true) + ' MYT</span>';
+    $('price').innerHTML = '<span class="pv">' + f(last.close) + '</span><span class="chg ' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '\u25B2 +' : '\u25BC ') + ch.toFixed(2) + '%</span>';
+    $('price').title = window.fmtMYT(last.time, true) + ' MYT';
   }
   function setStatus(m, bad) { var s = $('status'); s.textContent = m; s.className = bad ? 'bad' : ''; }
 
@@ -99,6 +111,7 @@
     if (state.candles.length < 60) { if (!quiet) toast('Not enough candles yet', true); return null; }
     try {
       var a = E.runStrategy(id || 'auto', state.candles, { tfSec: tfSec() });
+      var auto = (!id || id === 'auto') ? a : E.runStrategy('auto', state.candles, { tfSec: tfSec() }); state.list = auto.results; state.best = auto.best;
       state.analysis = a; state.drawn = Object.assign({ source: 'engine' }, a);
       view.draw(a); renderPlan(a);
       return a;
@@ -108,33 +121,41 @@
     var s = D.sym(prefs.symbol); if (!p || !s.gold || !isFinite(p.entry) || !isFinite(p.sl)) return '';
     var riskUsd = settings.balance * settings.riskPct / 100, dist = Math.abs(p.entry - p.sl); if (!dist) return '';
     var lots = riskUsd / (dist * 100);
-    return '<div class="lot">Risk ' + settings.riskPct + '% of $' + Number(settings.balance).toLocaleString() + ' = $' + riskUsd.toFixed(0) + ' &rarr; <b>' + (Math.floor(lots * 100) / 100).toFixed(2) + ' lots</b> XAUUSD (SL ' + dist.toFixed(2) + ' USD)</div>';
+    return '<div class="lot">Size for ' + settings.riskPct + '% risk ($' + riskUsd.toFixed(0) + '): <b>' + (Math.floor(lots * 100) / 100).toFixed(2) + ' lots</b> &middot; SL ' + dist.toFixed(2) + '</div>';
   }
-  function planHtml(p, title) {
-    if (!p) return '<div class="card empty"><b>' + esc(title || 'No valid setup') + '</b><p class="muted">No trade right now - zones are drawn so you can wait for price to come to them.</p></div>';
-    var long = p.direction === 'long';
-    var h = '<div class="card plan ' + (long ? 'long' : 'short') + '">';
-    h += '<div class="row"><span class="badge ' + (long ? 'long' : 'short') + '">' + (long ? 'BUY' : 'SELL') + '</span><span class="muted">' + esc(p.orderType || p.status || '') + '</span>';
-    if (p.confidence != null) h += '<span class="conf"><i style="width:' + Math.min(100, p.confidence) + '%"></i><em>' + p.confidence + '%</em></span>';
-    h += '</div><div class="muted small">' + esc(title || '') + '</div>';
-    h += '<table><tr><td>Entry</td><td class="e">' + f(p.entry) + '</td></tr><tr><td>Stop loss</td><td class="s">' + f(p.sl) + '</td></tr>';
-    (p.tp || []).forEach(function (t, i) { var rr = Math.abs(t - p.entry) / Math.abs(p.entry - p.sl); h += '<tr><td>TP' + (i + 1) + '</td><td class="t">' + f(t) + ' <span class="muted">(' + (isFinite(rr) ? rr.toFixed(1) : '-') + 'R)</span></td></tr>'; });
-    h += '</table>' + lotText(p);
-    if (p.reasons && p.reasons.length) h += '<ul>' + p.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+  function planHtml(p, title, a) {
+    if (!p) return '<div class="plan none"><div class="ph"><div><div class="dir neutral">NO TRADE</div><div class="ot">' + esc(title || '') + '</div></div></div><p class="muted">Nothing valid right now. The zones on the chart are where to watch for a reaction - wait for price to reach one.</p></div>';
+    var long = p.direction === 'long', risk = Math.abs(p.entry - p.sl);
+    var h = '<div class="plan ' + (long ? 'long' : 'short') + '"><div class="ph"><div><div class="dir">' + (long ? 'BUY' : 'SELL') + '</div><div class="ot">' + esc(p.orderType || p.status || '') + ' &middot; ' + esc(title || '') + '</div></div>';
+    if (p.confidence != null) h += '<div class="ring" style="--p:' + Math.min(100, p.confidence) + '" title="Confidence"><span>' + p.confidence + '<small>%</small></span></div>';
+    h += '</div><div class="grid">';
+    h += '<div class="tile e"><label>Entry</label><b>' + f(p.entry) + '</b></div><div class="tile s"><label>Stop loss</label><b>' + f(p.sl) + '</b></div><div class="tile"><label>R:R</label><b>' + (p.rr != null ? p.rr : '-') + '</b></div>';
+    (p.tp || []).forEach(function (t, i) { var rr = risk ? Math.abs(t - p.entry) / risk : NaN; h += '<div class="tile t"><label>TP' + (i + 1) + '</label><b>' + f(t) + '</b><em>' + (isFinite(rr) ? rr.toFixed(1) + 'R' : '') + '</em></div>'; });
+    h += '</div>' + lotText(p);
+    var why = (p.reasons || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+    var extra = a && a.desc ? '<p class="muted small">' + esc(a.desc) + '</p>' : '';
+    if (why || extra) h += '<details class="why"><summary>Why this setup</summary>' + (why ? '<ul>' + why + '</ul>' : '') + extra + '</details>';
     return h + '</div>';
   }
   function renderPlan(a) {
-    if (!a) { $('planCard').innerHTML = '<div class="card empty muted">Chart cleared. Press Analyze or ask the AI.</div>'; $('stratList').innerHTML = ''; return; }
-    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? 'Auto pick: ' + (a.bestName || 'none') : a.name);
-    var ctx = a.context ? '<div class="ctx muted small">Trend: <b>' + a.context.trend + '</b> &middot; ATR ' + a.context.atr + ' &middot; RSI ' + (a.context.rsi == null ? '-' : a.context.rsi) + '</div>' : '';
-    $('planCard').innerHTML = planHtml(a.plan, title) + ctx + (a.desc ? '<p class="muted small">' + esc(a.desc) + '</p>' : '') + (a.note ? '<p class="muted small">' + esc(a.note) + '</p>' : '');
-    var list = a.results || null;
-    if (!list) { $('stratList').innerHTML = '<p class="muted small">Switch to Auto to compare all strategies.</p>'; return; }
+    if (!a) { $('planCard').innerHTML = '<div class="plan none"><div class="ph"><div><div class="dir neutral">CLEARED</div><div class="ot">Chart drawings removed</div></div></div><p class="muted">Press Analyze or ask the AI to draw again.</p></div>'; markChips(null); renderStrats(); return; }
+    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? 'Auto: ' + (a.bestName || 'no setup') : a.name);
+    markChips(a.source === 'ai' ? null : a.id);
+    var chips = a.context ? '<div class="stats"><span>Trend <b class="' + (a.context.trend === 'up' ? 'up' : a.context.trend === 'down' ? 'dn' : '') + '">' + a.context.trend + '</b></span><span>ATR <b>' + a.context.atr + '</b></span><span>RSI <b>' + (a.context.rsi == null ? '-' : a.context.rsi) + '</b></span></div>' : '';
+    $('planCard').innerHTML = planHtml(a.plan, title, a) + chips + (a.note ? '<p class="muted small note">' + esc(a.note) + '</p>' : '');
+    renderStrats();
+  }
+  function renderStrats() {
+    var list = state.list || [];
+    if (!list.length) { $('stratList').innerHTML = '<p class="muted small">Load a chart to compare strategies.</p>'; return; }
+    var cur = state.drawn && state.drawn.source !== 'ai' ? state.drawn.id : null;
     $('stratList').innerHTML = list.map(function (r) {
-      var p = r.plan;
-      return '<button class="srow" data-id="' + r.id + '"><span>' + esc(r.name) + '</span>' + (p ? '<span class="badge sm ' + (p.direction === 'long' ? 'long' : 'short') + '">' + (p.direction === 'long' ? 'BUY' : 'SELL') + ' ' + (r.score || p.confidence) + '%</span>' : '<span class="muted small">' + esc(r.note || 'no setup') + '</span>') + '</button>';
+      var p = r.plan, on = r.id === cur ? ' on' : '', star = r.id === state.best ? '<i class="star" title="Best confluence">&#9733;</i>' : '';
+      if (!p) return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + esc(r.name) + '</span><span class="none">' + esc((r.note || 'no setup').slice(0, 34)) + '</span></button>';
+      var l = p.direction === 'long';
+      return '<button class="srow' + on + '" data-id="' + r.id + '"><span class="sn">' + star + esc(r.name) + '</span><span class="badge ' + (l ? 'long' : 'short') + '">' + (l ? 'BUY' : 'SELL') + '</span><span class="sc">' + (r.score || p.confidence) + '%</span><span class="sr">' + p.rr + 'R</span></button>';
     }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('.srow'), function (b) { b.onclick = function () { $('strategy').value = b.dataset.id; prefs.strategy = b.dataset.id; savePrefs(); analyze(b.dataset.id); }; });
+    Array.prototype.forEach.call($('stratList').querySelectorAll('.srow'), function (b) { b.onclick = function () { prefs.strategy = b.dataset.id; savePrefs(); analyze(b.dataset.id); showTab('plan'); toChart(); }; });
   }
 
   // ---------- chat ----------
@@ -143,7 +164,7 @@
   }
   function planSentence(p) {
     if (!p) return 'No valid setup right now. I drew the zones - wait for price to reach one and show a reaction candle.';
-    return '**' + (p.direction === 'long' ? 'BUY' : 'SELL') + '** (' + (p.orderType || p.status) + ')\n- Entry: ' + f(p.entry) + '\n- Stop loss: ' + f(p.sl) + '\n- TP1/TP2/TP3: ' + p.tp.map(f).join(' / ') + '\n- R:R to TP2: ' + p.rr + ' | Confidence: ' + p.confidence + '%\n' + p.reasons.map(function (r) { return '- ' + r; }).join('\n');
+    return '**' + (p.direction === 'long' ? 'BUY' : 'SELL') + '** (' + (p.orderType || p.status) + ')\n- Entry: ' + f(p.entry) + '\n- Stop loss: ' + f(p.sl) + '\n- TP1/TP2/TP3: ' + p.tp.map(f).join(' / ') + '\n- R:R to TP2: ' + p.rr + ' | Confidence: ' + p.confidence + '%\n' + p.reasons.slice(0, 4).map(function (r) { return '- ' + r; }).join('\n');
   }
   function builtinReply(text) {
     var t = text.toLowerCase();
@@ -155,9 +176,9 @@
     }
     var a = analyze(id);
     if (!a) return { text: 'Could not run the engine - load the chart first.' };
-    $('strategy').value = id; prefs.strategy = id; savePrefs();
+    prefs.strategy = id; savePrefs();
     var head = id === 'auto' ? '**Auto mode** ran all 10 strategies. Best confluence: **' + (a.bestName || 'none') + '**.' : '**' + a.name + '** - ' + a.desc;
-    return { text: head + '\n\n' + planSentence(a.plan) + '\n\n_Drawn on the chart. Add an AI key in Settings for full explanations._'.replace(/_/g, '') };
+    return { drew: true, text: head + '\n\n' + planSentence(a.plan) + '\n\n_Drawn on the chart. Add an AI key in Settings for full explanations._'.replace(/_/g, '') };
   }
   function chartContext(userText) {
     var c = state.candles, n = c.length, s = D.sym(prefs.symbol), d = dp();
@@ -230,14 +251,14 @@
     if (!text || state.busy) return;
     if (!state.candles.length) { toast('Chart data not loaded yet', true); return; }
     inp.value = ''; addMsg('user', esc(text));
-    if (!settings.key) { var r = builtinReply(text); addMsg('bot', md(r.text)); return; }
+    if (!settings.key) { var r = builtinReply(text), m0 = addMsg('bot', md(r.text)); if (r.drew) addViewLink(m0); return; }
     state.busy = true; var pending = addMsg('bot', '<span class="dots">Analysing ' + esc(prefs.symbol) + ' ' + prefs.tf + '</span>');
     try {
       var reply = await callAI(text), j = parseAIJson(reply);
       var F = String.fromCharCode(96, 96, 96), clean = reply.replace(new RegExp(F + '(?:json)?[\\s\\S]*?' + F, 'g'), '').trim();
       pending.innerHTML = md(clean || 'Done.');
       if (j) { var a = drawAI(j); pending.innerHTML += '<div class="drawn">Drawn on chart: ' + a.zones.length + ' zone(s)' + (a.plan ? ' + trade plan' : ', no trade') + '</div>'; }
-      else pending.innerHTML += '<div class="drawn muted">(The AI did not return drawable JSON - showing engine analysis instead.)</div>';
+      if (j) addViewLink(pending); else pending.innerHTML += '<div class="drawn muted">(The AI did not return drawable JSON - showing engine analysis instead.)</div>';
       state.history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
     } catch (e) {
       pending.innerHTML = '<span class="err">' + esc(e.message) + '</span><br><span class="muted small">Falling back to built-in engine:</span>';
@@ -293,5 +314,5 @@
     addMsg('bot', md('Hi Sharvin! Ask me things like **"SMC setup on gold"**, **"where is demand?"**, **"best trade now"** or **"fib golden zone"** - I will draw the zones, entry, SL and TP on the chart. Tap **Export to TradingView** to get the same drawing as Pine Script.'));
     loadMarket();
   });
-  window.ATD = { state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext };
+  window.ATD = { showTab: showTab, state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext };
 })();

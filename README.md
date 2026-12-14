@@ -8,6 +8,7 @@ A free, static AI trading assistant for XAUUSD (gold), crypto and forex. It load
 
 ## Features
 
+- **Clean mobile-first UI**: sticky header with symbol pill and live price, segmented timeframes, strategy chips, a Plan / Strategies / AI Chat tab panel, and a full dashboard layout on laptops.
 - **Live chart** built on TradingView Lightweight Charts v4. It has a dark theme, works on iPhone, shows times in MYT (UTC+8), and offers 1m / 5m / 15m / 1h / 4h / 1d.
 - **Data:** Binance public REST plus a websocket, with no key needed:
   - Gold (PAXG/USDT, used as a proxy for XAUUSD)

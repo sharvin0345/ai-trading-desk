@@ -51,15 +51,15 @@
     this.el = el; this.candles = []; this.tfSec = 900; this.priceLines = []; this.lineSeries = [];
     this.chart = LWC.createChart(el, {
       autoSize: true,
-      layout: { background: { type: 'solid', color: '#0b1220' }, textColor: '#cbd5e1', fontFamily: '-apple-system, Segoe UI, Roboto, sans-serif' },
-      grid: { vertLines: { color: 'rgba(148,163,184,0.06)' }, horzLines: { color: 'rgba(148,163,184,0.06)' } },
-      rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.08, bottom: 0.08 } },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false, rightOffset: 8,
+      layout: { background: { type: 'solid', color: '#0a0f1a' }, textColor: '#8b95a9', fontFamily: 'Inter, -apple-system, Segoe UI, Roboto, sans-serif' },
+      grid: { vertLines: { color: 'rgba(255,255,255,0.04)' }, horzLines: { color: 'rgba(255,255,255,0.04)' } },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.08)', scaleMargins: { top: 0.08, bottom: 0.08 } },
+      timeScale: { borderColor: 'rgba(255,255,255,0.08)', timeVisible: true, secondsVisible: false, rightOffset: 8,
         tickMarkFormatter: function (t, type) { var d = new Date((t + MYT) * 1000); if (type < 2) return type === 0 ? String(d.getUTCFullYear()) : ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]; if (type === 2) return String(d.getUTCDate()); return fmtMYT(t); } },
       localization: { timeFormatter: function (t) { return fmtMYT(t, true) + ' MYT'; } },
       crosshair: { mode: 0 }
     });
-    this.series = this.chart.addCandlestickSeries({ upColor: '#22c55e', downColor: '#ef4444', borderVisible: false, wickUpColor: '#22c55e', wickDownColor: '#ef4444' });
+    this.series = this.chart.addCandlestickSeries({ upColor: '#2ebd85', downColor: '#f6465d', borderVisible: false, wickUpColor: '#2ebd85', wickDownColor: '#f6465d' });
     this.zonesPrim = new ZonesPrimitive(this);
     this.series.attachPrimitive(this.zonesPrim);
   }
