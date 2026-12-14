@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AI Trading Desk - zones, entries and TP on live charts</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%93%88</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">AI Trading Desk <span id="price" class="price"></span></div>
+  <div class="controls">
+    <select id="symbol" aria-label="Symbol"></select>
+    <div id="tfs" class="seg" role="group" aria-label="Timeframe"></div>
+    <select id="strategy" aria-label="Strategy"></select>
+    <button id="analyze" class="primary">Analyze</button>
+    <button id="exportBtn">Export to TradingView</button>
+    <button id="clearBtn" title="Clear drawings">Clear</button>
+    <button id="settingsBtn" title="Settings" aria-label="Settings">&#9881;</button>
+  </div>
+</header>
+<main class="layout">
+  <section class="chart-wrap">
+    <div id="chart"></div>
+    <div id="status"></div>
+  </section>
+  <aside class="panel">
+    <div class="tabs"><button data-tab="plan" class="active">Trade plan</button><button data-tab="chat">AI chat</button></div>
+    <div id="tab-plan" class="tab active">
+      <div id="planCard"><div class="card empty muted">Loading chart...</div></div>
+      <h4>All strategies</h4>
+      <div id="stratList"></div>
+    </div>
+    <div id="tab-chat" class="tab">
+      <div id="chatLog"></div>
+      <div id="chips" class="chips"></div>
+      <form id="chatForm"><textarea id="chatInput" rows="2" placeholder="Ask: best gold setup now? draw SMC order blocks..."></textarea><button class="primary" type="submit">Send</button></form>
+      <div id="chatMode" class="muted small"></div>
+    </div>
+  </aside>
+</main>
+<footer>Every strategy here can lose. The zones and trade plans are probabilities, not guarantees, so size every trade so a loss is fine. Not financial advice. Gold data is the PAXG token unless you add a Twelve Data key. Times are MYT (UTC+8).</footer>
+
+<dialog id="settingsDlg">
+  <form method="dialog" class="dlg">
+    <h3>Settings</h3>
+    <p class="muted small">Keys are saved only in this browser (localStorage) and sent only to the provider you choose.</p>
+    <label>AI provider
+      <select id="setProvider"><option value="xai">xAI (Grok)</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible</option></select></label>
+    <label>Base URL <input id="setBase" placeholder="https://api.x.ai/v1" autocomplete="off"></label>
+    <label>Model <input id="setModel" placeholder="grok-4-latest" autocomplete="off"></label>
+    <label>AI API key <input id="setKey" type="password" placeholder="xai-..." autocomplete="off"></label>
+    <label>Twelve Data API key (optional, for real XAU/USD + forex) <input id="setTd" type="password" placeholder="free key from twelvedata.com" autocomplete="off"></label>
+    <div class="two"><label>Account balance ($) <input id="setBal" type="number" min="1" step="1"></label><label>Risk per trade (%) <input id="setRisk" type="number" min="0.05" max="5" step="0.05"></label></div>
+    <div class="btns"><button id="setClear" class="ghost">Remove keys</button><span></span><button id="setClose">Cancel</button><button id="setSave" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="exportDlg">
+  <form method="dialog" class="dlg wide">
+    <h3>Export to TradingView (Pine Script v5)</h3>
+    <ol class="small"><li>Open TradingView &rarr; <b>Pine Editor</b> (bottom of the chart; on iPhone use the website in desktop mode).</li><li>Delete everything, paste this code, press <b>Save</b>, then <b>Add to chart</b>.</li><li>Basic plan saves 1 script: overwrite the same script each time you export.</li></ol>
+    <p id="pineNote" class="note small"></p>
+    <textarea id="pineCode" spellcheck="false" readonly></textarea>
+    <div class="btns"><span></span><button id="closeExport">Close</button><button id="copyPine" class="primary">Copy code</button></div>
+  </form>
+</dialog>
+<div id="toast" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/knowledge.js"></script>
+<script src="js/pine.js"></script>
+<script src="js/data.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

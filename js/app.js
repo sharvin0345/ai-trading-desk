@@ -1,0 +1,297 @@
+/* AI Trading Desk - app controller */
+(function () {
+  'use strict';
+  var E = window.Engine, D = window.Data;
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = 'atd_settings_v1', PREF = 'atd_prefs_v1';
+  var PROVIDERS = {
+    xai: { base: 'https://api.x.ai/v1', model: 'grok-4-latest' },
+    openrouter: { base: 'https://openrouter.ai/api/v1', model: 'x-ai/grok-4' },
+    openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    custom: { base: '', model: '' }
+  };
+  function load(k, d) { try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch (e) { return d; } }
+  var settings = load(LS, { provider: 'xai', base: PROVIDERS.xai.base, model: PROVIDERS.xai.model, key: '', tdKey: '', balance: 10000, riskPct: 0.5 });
+  var prefs = load(PREF, { symbol: 'PAXGUSDT', tf: '15m', strategy: 'auto' });
+  var state = { candles: [], drawn: null, analysis: null, unsub: null, history: [], loading: false, busy: false };
+  var view;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function md(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)\s*[-*] (.+)/g, '$1&bull; $2').replace(/(^|\n)#{1,4} (.+)/g, '$1<b>$2</b>').replace(/\n/g, '<br>');
+  }
+  function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 4500); }
+  function dp() { return state.candles.length ? E.decimals(state.candles[state.candles.length - 1].close) : 2; }
+  function f(v) { return isFinite(v) ? Number(v).toFixed(dp()) : '-'; }
+  function tfSec() { return D.TF[prefs.tf].sec; }
+  function savePrefs() { localStorage.setItem(PREF, JSON.stringify(prefs)); }
+
+  // ---------- UI setup ----------
+  function initControls() {
+    var s = $('symbol');
+    D.SYMBOLS.forEach(function (x) { var o = document.createElement('option'); o.value = x.id; o.textContent = x.label; s.appendChild(o); });
+    s.value = prefs.symbol; s.onchange = function () { prefs.symbol = s.value; savePrefs(); loadMarket(); };
+    var tfs = $('tfs');
+    Object.keys(D.TF).forEach(function (k) {
+      var b = document.createElement('button'); b.textContent = k; b.dataset.tf = k; if (k === prefs.tf) b.className = 'on';
+      b.onclick = function () { prefs.tf = k; savePrefs(); Array.prototype.forEach.call(tfs.children, function (x) { x.className = x.dataset.tf === k ? 'on' : ''; }); loadMarket(); };
+      tfs.appendChild(b);
+    });
+    var st = $('strategy');
+    [{ id: 'auto', name: 'Auto (best confluence)' }].concat(E.STRATEGIES).forEach(function (x) { var o = document.createElement('option'); o.value = x.id; o.textContent = x.name; st.appendChild(o); });
+    st.value = prefs.strategy; st.onchange = function () { prefs.strategy = st.value; savePrefs(); analyze(st.value); };
+    $('analyze').onclick = function () { analyze(st.value); };
+    $('exportBtn').onclick = openExport;
+    $('settingsBtn').onclick = openSettings;
+    $('clearBtn').onclick = function () { view.clear(); state.drawn = null; renderPlan(null); };
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+      b.onclick = function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('active', x === b); });
+        Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('active', x.id === 'tab-' + b.dataset.tab); });
+      };
+    });
+    var chips = ['Best setup now (auto)', 'SMC order blocks', 'Fair value gaps', 'Liquidity sweep', 'Supply & demand', 'Fib golden zone', 'Session breakout', 'Support resistance', 'EMA pullback', 'RSI divergence', 'Breakout retest'];
+    chips.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = function () { $('chatInput').value = 'Draw ' + c.toLowerCase() + ' with entry, SL and TP'; sendChat(); }; $('chips').appendChild(b); });
+    $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat(); };
+    $('chatInput').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); sendChat(); } });
+    updateMode();
+  }
+  function updateMode() {
+    $('chatMode').innerHTML = settings.key ? 'AI mode: <b>' + esc(settings.model) + '</b> via ' + esc(settings.base.replace(/^https?:\/\//, '')) : 'Built-in mode (no API key) - add a key in <a href="#" id="openSet2">Settings</a> for full AI answers';
+    var o = $('openSet2'); if (o) o.onclick = function (e) { e.preventDefault(); openSettings(); };
+  }
+
+  // ---------- market ----------
+  async function loadMarket() {
+    if (state.unsub) { state.unsub(); state.unsub = null; }
+    var s = D.sym(prefs.symbol);
+    setStatus('Loading ' + s.label + ' ' + prefs.tf + '...');
+    state.loading = true;
+    try {
+      var c = await D.history(prefs.symbol, prefs.tf, { tdKey: settings.tdKey });
+      if (!c.length) throw new Error('No candles returned');
+      state.candles = c;
+      view.setCandles(c, tfSec(), dp());
+      updatePrice();
+      analyze(prefs.strategy, true);
+      state.unsub = D.subscribe(prefs.symbol, prefs.tf, onBar, { tdKey: settings.tdKey, onStatus: function (m) { setStatus(s.label + ' ' + prefs.tf + ' - ' + m); } });
+      setStatus(s.label + ' ' + prefs.tf + ' - ' + c.length + ' candles');
+    } catch (e) {
+      setStatus('Data error: ' + e.message, true); toast(e.message, true);
+      if (s.src === 'twelve' && !settings.tdKey) openSettings();
+    } finally { state.loading = false; }
+  }
+  function onBar(bar, closed) {
+    var isNew = view.updateBar(bar);
+    state.candles = view.candles;
+    updatePrice();
+    if ((isNew || closed) && state.drawn && state.drawn.source === 'engine' && !state.busy) analyze(state.drawn.id, true);
+  }
+  function updatePrice() {
+    var c = state.candles, n = c.length; if (!n) return;
+    var last = c[n - 1], ref = c[Math.max(0, n - 1 - Math.round(86400 / tfSec()))] || c[0], ch = (last.close - ref.open) / ref.open * 100;
+    $('price').innerHTML = '<b>' + f(last.close) + '</b> <span class="' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%</span> <span class="muted">' + window.fmtMYT(last.time, true) + ' MYT</span>';
+  }
+  function setStatus(m, bad) { var s = $('status'); s.textContent = m; s.className = bad ? 'bad' : ''; }
+
+  // ---------- analysis ----------
+  function analyze(id, quiet) {
+    if (state.candles.length < 60) { if (!quiet) toast('Not enough candles yet', true); return null; }
+    try {
+      var a = E.runStrategy(id || 'auto', state.candles, { tfSec: tfSec() });
+      state.analysis = a; state.drawn = Object.assign({ source: 'engine' }, a);
+      view.draw(a); renderPlan(a);
+      return a;
+    } catch (e) { toast('Engine error: ' + e.message, true); return null; }
+  }
+  function lotText(p) {
+    var s = D.sym(prefs.symbol); if (!p || !s.gold || !isFinite(p.entry) || !isFinite(p.sl)) return '';
+    var riskUsd = settings.balance * settings.riskPct / 100, dist = Math.abs(p.entry - p.sl); if (!dist) return '';
+    var lots = riskUsd / (dist * 100);
+    return '<div class="lot">Risk ' + settings.riskPct + '% of $' + Number(settings.balance).toLocaleString() + ' = $' + riskUsd.toFixed(0) + ' &rarr; <b>' + (Math.floor(lots * 100) / 100).toFixed(2) + ' lots</b> XAUUSD (SL ' + dist.toFixed(2) + ' USD)</div>';
+  }
+  function planHtml(p, title) {
+    if (!p) return '<div class="card empty"><b>' + esc(title || 'No valid setup') + '</b><p class="muted">No trade right now - zones are drawn so you can wait for price to come to them.</p></div>';
+    var long = p.direction === 'long';
+    var h = '<div class="card plan ' + (long ? 'long' : 'short') + '">';
+    h += '<div class="row"><span class="badge ' + (long ? 'long' : 'short') + '">' + (long ? 'BUY' : 'SELL') + '</span><span class="muted">' + esc(p.orderType || p.status || '') + '</span>';
+    if (p.confidence != null) h += '<span class="conf"><i style="width:' + Math.min(100, p.confidence) + '%"></i><em>' + p.confidence + '%</em></span>';
+    h += '</div><div class="muted small">' + esc(title || '') + '</div>';
+    h += '<table><tr><td>Entry</td><td class="e">' + f(p.entry) + '</td></tr><tr><td>Stop loss</td><td class="s">' + f(p.sl) + '</td></tr>';
+    (p.tp || []).forEach(function (t, i) { var rr = Math.abs(t - p.entry) / Math.abs(p.entry - p.sl); h += '<tr><td>TP' + (i + 1) + '</td><td class="t">' + f(t) + ' <span class="muted">(' + (isFinite(rr) ? rr.toFixed(1) : '-') + 'R)</span></td></tr>'; });
+    h += '</table>' + lotText(p);
+    if (p.reasons && p.reasons.length) h += '<ul>' + p.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+    return h + '</div>';
+  }
+  function renderPlan(a) {
+    if (!a) { $('planCard').innerHTML = '<div class="card empty muted">Chart cleared. Press Analyze or ask the AI.</div>'; $('stratList').innerHTML = ''; return; }
+    var title = a.source === 'ai' ? 'AI plan' : (a.id === 'auto' ? 'Auto pick: ' + (a.bestName || 'none') : a.name);
+    var ctx = a.context ? '<div class="ctx muted small">Trend: <b>' + a.context.trend + '</b> &middot; ATR ' + a.context.atr + ' &middot; RSI ' + (a.context.rsi == null ? '-' : a.context.rsi) + '</div>' : '';
+    $('planCard').innerHTML = planHtml(a.plan, title) + ctx + (a.desc ? '<p class="muted small">' + esc(a.desc) + '</p>' : '') + (a.note ? '<p class="muted small">' + esc(a.note) + '</p>' : '');
+    var list = a.results || null;
+    if (!list) { $('stratList').innerHTML = '<p class="muted small">Switch to Auto to compare all strategies.</p>'; return; }
+    $('stratList').innerHTML = list.map(function (r) {
+      var p = r.plan;
+      return '<button class="srow" data-id="' + r.id + '"><span>' + esc(r.name) + '</span>' + (p ? '<span class="badge sm ' + (p.direction === 'long' ? 'long' : 'short') + '">' + (p.direction === 'long' ? 'BUY' : 'SELL') + ' ' + (r.score || p.confidence) + '%</span>' : '<span class="muted small">' + esc(r.note || 'no setup') + '</span>') + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.srow'), function (b) { b.onclick = function () { $('strategy').value = b.dataset.id; prefs.strategy = b.dataset.id; savePrefs(); analyze(b.dataset.id); }; });
+  }
+
+  // ---------- chat ----------
+  function addMsg(role, html) {
+    var d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = html; $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e9; return d;
+  }
+  function planSentence(p) {
+    if (!p) return 'No valid setup right now. I drew the zones - wait for price to reach one and show a reaction candle.';
+    return '**' + (p.direction === 'long' ? 'BUY' : 'SELL') + '** (' + (p.orderType || p.status) + ')\n- Entry: ' + f(p.entry) + '\n- Stop loss: ' + f(p.sl) + '\n- TP1/TP2/TP3: ' + p.tp.map(f).join(' / ') + '\n- R:R to TP2: ' + p.rr + ' | Confidence: ' + p.confidence + '%\n' + p.reasons.map(function (r) { return '- ' + r; }).join('\n');
+  }
+  function builtinReply(text) {
+    var t = text.toLowerCase();
+    var id = E.matchStrategy(t);
+    if (!id) {
+      if (/risk|lot|position size|money management/.test(t)) return { text: '**Risk management**\n- Risk 0.25-1% per trade (0.5% on prop challenges).\n- XAUUSD lots = risk USD / (SL distance USD x 100).\n- Stop for the day after 2 losses or -2%.\n- Move SL to breakeven at TP1 and take partials.\nYour settings: ' + settings.riskPct + '% of $' + settings.balance + '.' };
+      if (/news|nfp|cpi|fomc/.test(t)) return { text: '**News rule**\n- No new trades 15-30 min before/after red USD news (CPI, NFP, FOMC, PCE).\n- NFP/CPI are usually 21:30 MYT in winter (20:30 in summer).\n- Pause EAs ~10 min before and resume once the spread is back to normal.' };
+      id = 'auto';
+    }
+    var a = analyze(id);
+    if (!a) return { text: 'Could not run the engine - load the chart first.' };
+    $('strategy').value = id; prefs.strategy = id; savePrefs();
+    var head = id === 'auto' ? '**Auto mode** ran all 10 strategies. Best confluence: **' + (a.bestName || 'none') + '**.' : '**' + a.name + '** - ' + a.desc;
+    return { text: head + '\n\n' + planSentence(a.plan) + '\n\n_Drawn on the chart. Add an AI key in Settings for full explanations._'.replace(/_/g, '') };
+  }
+  function chartContext(userText) {
+    var c = state.candles, n = c.length, s = D.sym(prefs.symbol), d = dp();
+    var r = function (v) { return E.round(v, d); };
+    var recent = c.slice(-40).map(function (k) { return [window.fmtMYT(k.time, true), r(k.open), r(k.high), r(k.low), r(k.close)]; });
+    var hi = Math.max.apply(null, c.slice(-100).map(function (k) { return k.high; })), lo = Math.min.apply(null, c.slice(-100).map(function (k) { return k.low; }));
+    var auto = E.runStrategy('auto', c, { tfSec: tfSec() });
+    var strategies = auto.all.map(function (x) { return { id: x.id, name: x.name, plan: x.plan ? { direction: x.plan.direction, type: x.plan.orderType, entry: x.plan.entry, sl: x.plan.sl, tp: x.plan.tp, rr: x.plan.rr, confidence: x.plan.confidence, reasons: x.plan.reasons.slice(0, 3) } : null, zones: x.zones.slice(0, 4).map(function (z) { return { from: z.bottom, to: z.top, type: z.type, label: z.label }; }), note: x.note || undefined }; });
+    var req = E.matchStrategy(userText);
+    return {
+      symbol: prefs.symbol, description: s.label, timeframe: prefs.tf, now_MYT: window.fmtMYT(Math.floor(Date.now() / 1000), true),
+      last_price: r(c[n - 1].close), atr14: auto.context.atr, rsi14: auto.context.rsi, ema_trend: auto.context.trend,
+      range_100_bars: { high: r(hi), low: r(lo) },
+      recent_candles_MYT_OHLC: recent,
+      requested_strategy: req || null,
+      engine_auto_pick: auto.plan ? { strategy: auto.bestName, direction: auto.plan.direction, entry: auto.plan.entry, sl: auto.plan.sl, tp: auto.plan.tp, confidence: auto.plan.confidence, reasons: auto.plan.reasons.slice(0, 6) } : null,
+      engine_strategies: strategies
+    };
+  }
+  function parseAIJson(text) {
+    var F = String.fromCharCode(96, 96, 96), blocks = [], re = new RegExp(F + '(?:json)?\\s*([\\s\\S]*?)' + F, 'g'), m;
+    while ((m = re.exec(text))) blocks.push(m[1]);
+    if (!blocks.length) { var i = text.lastIndexOf('{"zones"'); if (i < 0) i = text.lastIndexOf('{ "zones"'); if (i >= 0) blocks.push(text.slice(i)); }
+    for (var b = blocks.length - 1; b >= 0; b--) { try { var j = JSON.parse(blocks[b].trim()); if (j && (j.zones || j.plan !== undefined)) return j; } catch (e) { } }
+    return null;
+  }
+  function drawAI(j) {
+    var c = state.candles, n = c.length, last = c[n - 1].close, ok = function (v) { return isFinite(v) && Math.abs(v - last) / last < 0.3; };
+    var t1 = c[Math.max(0, n - 80)].time;
+    var zones = (j.zones || []).filter(function (z) { return ok(+z.from) && ok(+z.to); }).slice(0, 10).map(function (z) {
+      return { top: Math.max(+z.from, +z.to), bottom: Math.min(+z.from, +z.to), t1: t1, t2: null, type: String(z.type || 'zone'), label: 'AI: ' + String(z.label || z.type || 'zone').slice(0, 40) };
+    });
+    var plan = null, p = j.plan;
+    if (p && ok(+p.entry)) {
+      var dir = /short|sell/i.test(p.direction) ? 'short' : 'long', s = dir === 'long' ? 1 : -1;
+      var tp = (Array.isArray(p.tp) ? p.tp : [p.tp]).map(Number).filter(function (t) { return ok(t) && (t - p.entry) * s > 0; }).slice(0, 3);
+      var sl = +p.sl, risk = Math.abs(p.entry - sl);
+      if (ok(sl) && (p.entry - sl) * s > 0) {
+        plan = { direction: dir, entry: +p.entry, sl: sl, tp: tp, rr: tp.length ? Math.round(Math.abs((tp[1] || tp[0]) - p.entry) / risk * 10) / 10 : null, confidence: isFinite(p.confidence) ? Math.min(90, Math.round(p.confidence)) : null, status: 'ai', orderType: 'AI plan', reasons: [String(p.reason || '')].filter(Boolean) };
+      }
+    }
+    var a = { source: 'ai', id: 'ai', name: 'AI analysis', zones: zones, plan: plan, markers: (state.analysis && state.analysis.markers) || [], levels: [] };
+    state.drawn = a; view.draw(a); renderPlan(a);
+    return a;
+  }
+  async function callAI(userText) {
+    var base = (settings.base || '').replace(/\/+$/, ''), url = base + '/chat/completions';
+    var sys = window.KNOWLEDGE;
+    var msgs = [{ role: 'system', content: sys }].concat(state.history.slice(-6)).concat([{ role: 'user', content: userText + '\n\nLIVE CHART CONTEXT (JSON):\n' + JSON.stringify(chartContext(userText)) }]);
+    var res;
+    try {
+      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key }, body: JSON.stringify({ model: settings.model, messages: msgs, temperature: 0.3, max_tokens: 1400 }) });
+    } catch (e) {
+      throw new Error('Could not reach ' + base + ' from the browser. This is usually a CORS block (the provider does not allow direct website calls), a wrong base URL, or no internet. xAI, OpenAI and OpenRouter allow browser calls - check the base URL in Settings, or use built-in mode.');
+    }
+    var body = await res.text(), j = null; try { j = JSON.parse(body); } catch (e) { }
+    if (!res.ok) {
+      var msg = (j && (j.error && (j.error.message || j.error) || j.message)) || body.slice(0, 200);
+      if (res.status === 401 || res.status === 403) msg = 'API key rejected (' + res.status + '). Check the key in Settings. ' + msg;
+      if (res.status === 404) msg = 'Model or URL not found (' + res.status + '). Check the model name "' + settings.model + '". ' + msg;
+      if (res.status === 429) msg = 'Rate limit / credits exhausted (429). ' + msg;
+      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+    }
+    var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!content) throw new Error('Empty reply from the model');
+    return content;
+  }
+  async function sendChat() {
+    var inp = $('chatInput'), text = inp.value.trim();
+    if (!text || state.busy) return;
+    if (!state.candles.length) { toast('Chart data not loaded yet', true); return; }
+    inp.value = ''; addMsg('user', esc(text));
+    if (!settings.key) { var r = builtinReply(text); addMsg('bot', md(r.text)); return; }
+    state.busy = true; var pending = addMsg('bot', '<span class="dots">Analysing ' + esc(prefs.symbol) + ' ' + prefs.tf + '</span>');
+    try {
+      var reply = await callAI(text), j = parseAIJson(reply);
+      var F = String.fromCharCode(96, 96, 96), clean = reply.replace(new RegExp(F + '(?:json)?[\\s\\S]*?' + F, 'g'), '').trim();
+      pending.innerHTML = md(clean || 'Done.');
+      if (j) { var a = drawAI(j); pending.innerHTML += '<div class="drawn">Drawn on chart: ' + a.zones.length + ' zone(s)' + (a.plan ? ' + trade plan' : ', no trade') + '</div>'; }
+      else pending.innerHTML += '<div class="drawn muted">(The AI did not return drawable JSON - showing engine analysis instead.)</div>';
+      state.history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+    } catch (e) {
+      pending.innerHTML = '<span class="err">' + esc(e.message) + '</span><br><span class="muted small">Falling back to built-in engine:</span>';
+      var r2 = builtinReply(text); addMsg('bot', md(r2.text));
+    } finally { state.busy = false; }
+  }
+
+  // ---------- settings ----------
+  function openSettings() {
+    var dlg = $('settingsDlg');
+    $('setProvider').value = settings.provider; $('setBase').value = settings.base; $('setModel').value = settings.model;
+    $('setKey').value = settings.key; $('setTd').value = settings.tdKey; $('setBal').value = settings.balance; $('setRisk').value = settings.riskPct;
+    $('setProvider').onchange = function () { var p = PROVIDERS[$('setProvider').value]; if (p.base) { $('setBase').value = p.base; $('setModel').value = p.model; } };
+    dlg.showModal();
+  }
+  function initSettings() {
+    $('setSave').onclick = function (e) {
+      e.preventDefault();
+      var tdChanged = settings.tdKey !== $('setTd').value.trim();
+      settings = { provider: $('setProvider').value, base: $('setBase').value.trim() || PROVIDERS.xai.base, model: $('setModel').value.trim() || PROVIDERS.xai.model, key: $('setKey').value.trim(), tdKey: $('setTd').value.trim(), balance: +$('setBal').value || 10000, riskPct: +$('setRisk').value || 0.5 };
+      localStorage.setItem(LS, JSON.stringify(settings)); $('settingsDlg').close(); updateMode(); toast('Settings saved on this device only');
+      if (tdChanged && D.sym(prefs.symbol).src === 'twelve') loadMarket(); else if (state.drawn) renderPlan(state.drawn);
+    };
+    $('setClear').onclick = function (e) { e.preventDefault(); settings.key = ''; settings.tdKey = ''; localStorage.setItem(LS, JSON.stringify(settings)); $('setKey').value = ''; $('setTd').value = ''; updateMode(); toast('Keys removed'); };
+    $('setClose').onclick = function (e) { e.preventDefault(); $('settingsDlg').close(); };
+  }
+
+  // ---------- export ----------
+  function openExport() {
+    var a = state.drawn;
+    if (!a || !state.candles.length) { toast('Analyze first, then export', true); return; }
+    var c = state.candles, s = D.sym(prefs.symbol);
+    var code = window.Pine.generate({ symbol: prefs.symbol, label: s.label, tf: prefs.tf, analysis: a, lastTime: c[c.length - 1].time, tfSec: tfSec(), offset: 0 });
+    $('pineCode').value = code;
+    $('pineNote').textContent = s.id === 'PAXGUSDT' ? 'These levels come from PAXG. If your TradingView chart is XAUUSD (e.g. OANDA/FTMO), compare the current price on both and type the difference into the indicator "Price offset" input.' : '';
+    $('exportDlg').showModal();
+  }
+  function initExport() {
+    $('copyPine').onclick = async function (e) {
+      e.preventDefault();
+      var ta = $('pineCode');
+      try { await navigator.clipboard.writeText(ta.value); } catch (err) { ta.select(); document.execCommand('copy'); }
+      toast('Pine Script copied - paste it into TradingView Pine Editor');
+    };
+    $('closeExport').onclick = function (e) { e.preventDefault(); $('exportDlg').close(); };
+  }
+
+  // ---------- boot ----------
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.LightweightCharts) { document.body.insertAdjacentHTML('afterbegin', '<div class="fatal">Chart library failed to load - check your connection and reload.</div>'); return; }
+    view = new window.ChartView($('chart'));
+    initControls(); initSettings(); initExport();
+    addMsg('bot', md('Hi Sharvin! Ask me things like **"SMC setup on gold"**, **"where is demand?"**, **"best trade now"** or **"fib golden zone"** - I will draw the zones, entry, SL and TP on the chart. Tap **Export to TradingView** to get the same drawing as Pine Script.'));
+    loadMarket();
+  });
+  window.ATD = { state: state, analyze: analyze, parseAIJson: parseAIJson, drawAI: drawAI, builtinReply: builtinReply, chartContext: chartContext };
+})();
