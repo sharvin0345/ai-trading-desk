@@ -225,3 +225,32 @@ table.keys { border-collapse:collapse; width:100%; font-size:12.5px; } table.key
 .keylink { display:inline-block; margin:-2px 0 8px; font-size:12px; color:#9fb6ff; text-decoration:none; } .keylink:hover { text-decoration:underline; } .keylink[hidden] { display:none; }
 .testrow { display:flex; align-items:center; gap:10px; margin:2px 0 6px; flex-wrap:wrap; } .testrow .small { flex:1; min-width:140px; word-break:break-word; }
 .small.err { color:#ff8a87; }
+
+/* ---------- auto-trade tab ---------- */
+.tabs button { padding-left:2px; padding-right:2px; letter-spacing:.06em; }
+.athead { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; }
+.sigbox { border:1px solid var(--line2); border-left:3px solid var(--dim); background:var(--p1); border-radius:var(--r); padding:10px 11px; }
+.sigbox.long { border-left-color:var(--up); } .sigbox.short { border-left-color:var(--dn); } .sigbox.exp { opacity:.7; }
+.sigtop { display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .sigtop b { color:var(--hi); } .sigtop .side { margin-left:auto; font-weight:700; font-family:var(--mono); }
+.badge { font-size:10px; font-weight:700; letter-spacing:.08em; padding:2px 6px; border-radius:3px; border:1px solid var(--line2); color:var(--mut); } .badge.up { color:var(--up); border-color:var(--up); } .badge.dn { color:var(--dn); border-color:var(--dn); }
+.sigtype { margin:6px 0; font-size:11.5px; color:var(--mut); }
+.sigtbl { width:100%; border-collapse:collapse; margin:4px 0; } .sigtbl td { padding:4px 0; border-bottom:1px solid var(--line); font-size:12px; } .sigtbl td:last-child { text-align:right; color:var(--hi); font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.sigacts { display:flex; gap:8px; margin:8px 0 4px; }
+.sg { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); } .sg h4, .sg summary { margin:0 0 6px; font-size:11px; letter-spacing:.09em; text-transform:uppercase; color:var(--mut); font-weight:600; cursor:pointer; }
+.sg ol { margin:4px 0; padding-left:18px; } .sg li { margin:4px 0; }
+.dlbtn { display:inline-block; background:var(--acc); color:#fff; text-decoration:none; font-weight:600; padding:9px 12px; border-radius:var(--r); font-size:12.5px; } .dlbtn:hover { background:var(--acc-h); }
+.copyrow { display:flex; align-items:center; gap:8px; margin:5px 0; } .copyrow code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; background:var(--p1); border:1px solid var(--line); border-radius:3px; padding:5px 7px; font-size:11px; color:var(--hi); }
+#tab-auto code { font-size:11px; word-break:break-all; } #tab-auto a { color:#9fb6ff; }
+
+/* ---------- bot tab ---------- */
+.botbox { margin:8px 0 12px; } .botsetup { background:var(--p1); border:1px solid var(--line); border-radius:var(--r); padding:12px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+.botstat { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; } .botstat .state { margin-left:auto; font:700 11px var(--mono); padding:2px 7px; border:1px solid var(--line); border-radius:3px; color:var(--hi); }
+.botstat .state.PAUSED, .botstat .state.STOPPED_TODAY { color:#f0b34a; }
+.health { border:1px solid var(--line); border-radius:var(--r); padding:8px 10px; margin-bottom:8px; background:var(--p1); } .health.ok { border-color:#2c6b4a; } .health.bad { border-color:#8a4a2a; }
+.health ul { margin:4px 0 0 16px; padding:0; font-size:12px; } .health li { margin:2px 0; }
+.botbox h5 { margin:12px 0 4px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+.jr { font:11px var(--mono); max-height:150px; overflow-y:auto; background:var(--p1); border:1px solid var(--line); border-radius:var(--r); padding:6px 8px; } .jr div { padding:1px 0; border-bottom:1px solid var(--line); }
+.ctl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ctlform { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ctlform label { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--mut); } .ctlform input, .ctlform select { min-width:0; width:100%; box-sizing:border-box; padding:6px; font-size:13px; } .ctlform button { grid-column:1 / -1; }
+.copyrow .kn { min-width:88px; font-family:var(--mono); }
+.botbox .up { color:#3ecf8e; } .botbox .dn { color:#ff6b6b; } .botbox .err { color:#ff8a65; }

@@ -15,5 +15,17 @@
     "start": "02:00",
     "end": "07:00"
   },
-  "siteUrl": "https://sharvin0345.github.io/ai-trading-desk/"
+  "siteUrl": "https://sharvin0345.github.io/ai-trading-desk/",
+  "signal": {
+    "_help": "MT5 EA signal feed (signal.json on the 'signal' branch). QM only. expiry in bars of the scan timeframe.",
+    "enabled": true,
+    "minConfidence": 60,
+    "trendFilter": true,
+    "statuses": [
+      "active",
+      "pending"
+    ],
+    "expiryBarsPending": 8,
+    "expiryBarsActive": 2
+  }
 }

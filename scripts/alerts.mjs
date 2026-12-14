@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { buildSignal, signalConfig } from './signal.mjs';
 const require = createRequire(import.meta.url);
 const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
 const E = require(path.join(root, 'js/engine.js'));
@@ -79,6 +80,24 @@ function message(r, plan, ctx, tf, htf, lastT) {
   };
 }
 
+// ---- MT5 EA signal feed: writes signal.json (QM only) when it changed. The workflow commits it to the "signal" branch ----
+function publishSignal(auto, c, htf, tf, tfSec, now, lastT) {
+  const sc = signalConfig(cfg);
+  const file = process.env.SIGNAL_FILE || path.join(root, '.signal-out', 'signal.json');
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { }
+  const qm = auto.all.find(r => r.id === 'qm');
+  const res = buildSignal(qm, { sc, now, prev, symbol: cfg.symbol, tf, tfSec, htf, htfName: cfg.trendTimeframe, lastT, refPrice: c[c.length - 1].close });
+  const s = res.signal;
+  console.log('signal: ' + s.status + (s.id ? ' ' + s.id : '') + ' (' + (res.reason || s.reason || '') + ')' + (res.changed ? ' CHANGED' : ' unchanged'));
+  if (res.changed) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!DRY) fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
+    else console.log('[DRY] signal.json would be:', JSON.stringify(s));
+    if (process.env.GITHUB_OUTPUT && !DRY) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'signal_changed=true\n');
+  }
+}
+
 async function main() {
   const tf = cfg.timeframe, tfSec = TF[tf], now = Math.floor(Date.now() / 1000);
   const c = await candles(tf, 1000);
@@ -123,6 +142,7 @@ async function main() {
     state.sent[key] = now; state.sent[r.id + '|' + p.direction] = now; sent++;
     console.log('+ SENT', r.id, p.direction, p.entry, p.confidence + '%');
   }
+  try { publishSignal(auto, c, htf, tf, tfSec, now, lastT); } catch (e) { console.log('signal: error ' + (e.message || e)); }
   state.lastRun = now; state.source = usedSource;
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 1));
   console.log('done, sent ' + sent);

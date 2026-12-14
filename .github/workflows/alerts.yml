@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: read
+  contents: write   # only used to publish signal.json to the "signal" branch
 concurrency:
   group: setup-alerts
   cancel-in-progress: false
@@ -28,11 +28,33 @@ jobs:
           path: .alerts-state
           key: alerts-state-${{ github.run_id }}
           restore-keys: alerts-state-
+      - name: Fetch previous signal
+        run: |
+          mkdir -p sigbranch
+          if git ls-remote --exit-code --heads origin signal >/dev/null 2>&1; then
+            git fetch --depth 1 origin signal
+            git --work-tree=sigbranch checkout FETCH_HEAD -- signal.json || true
+            git reset -q || true
+          fi
+          ls -la sigbranch
       - name: Scan strategies and notify
+        id: scan
         env:
           NTFY_TOPIC: ${{ vars.NTFY_TOPIC }}
           TEST: ${{ inputs.test && '1' || '' }}
+          SIGNAL_FILE: sigbranch/signal.json
         run: node scripts/alerts.mjs
+      - name: Publish signal.json (only when it changed)
+        if: steps.scan.outputs.signal_changed == 'true'
+        run: |
+          cd sigbranch
+          rm -rf .git
+          git init -q -b signal
+          git config user.name "ai-desk-signal"
+          git config user.email "signal@users.noreply.github.com"
+          git add signal.json
+          git commit -q -m "signal $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" signal:signal
       - name: Save alert state
         if: always()
         uses: actions/cache/save@v4

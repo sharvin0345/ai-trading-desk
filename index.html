@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://data-api.binance.vision" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -51,9 +51,51 @@
     </div>
   </section>
   <aside class="panel">
-    <div class="tabs" role="tablist"><button data-tab="plan" class="active">Plan</button><button data-tab="strats">Strategies</button><button data-tab="chat">Chat</button></div>
+    <div class="tabs" role="tablist"><button data-tab="plan" class="active">Plan</button><button data-tab="strats">Strategies</button><button data-tab="chat">Chat</button><button data-tab="auto">Bot</button></div>
     <div id="tab-plan" class="tab active"><div id="planCard"><div class="skeleton"><i></i><i></i><i></i><i></i></div></div></div>
     <div id="tab-strats" class="tab"><div class="thead"><span>Strategy</span><span>Side</span><span>Conf</span><span>R:R</span></div><div id="stratList"></div><p class="muted small hint">Tap a row to draw only that strategy. ★ = Auto's pick.</p></div>
+    <div id="tab-auto" class="tab auto">
+      <div class="athead"><span class="cap">MT5 bot &middot; QM on your VPS</span><span class="small muted">free &middot; no MT5 password</span></div>
+      <div id="botBox" class="botbox"></div>
+      <section class="sg">
+        <h4>1. Get the EA</h4>
+        <a id="eaDl" class="dlbtn" href="mt5/QM_DeskBot.mq5" download>Download QM_DeskBot.mq5</a>
+        <p class="small muted">Or: <a id="eaRaw" href="https://raw.githubusercontent.com/sharvin0345/ai-trading-desk/main/mt5/QM_DeskBot.mq5" target="_blank" rel="noopener">raw file</a> (right-click, Save as). Demo accounts only until you trust it.</p>
+      </section>
+      <section class="sg">
+        <h4>2. EA inputs (copy into the EA)</h4>
+        <div id="botSetup"></div>
+      </section>
+      <section class="sg">
+        <h4>3. Allow WebRequest in MT5</h4>
+        <p class="small"><b>Tools &gt; Options &gt; Expert Advisors</b>, tick <b>Allow WebRequest for listed URL</b>, add:</p>
+        <div class="copyrow"><code>https://ntfy.sh</code><button type="button" class="sm" data-copy="https://ntfy.sh">Copy</button></div>
+        <div class="copyrow"><code>https://raw.githubusercontent.com</code><button type="button" class="sm" data-copy="https://raw.githubusercontent.com">Copy</button></div>
+        <div class="copyrow"><code>https://data-api.binance.vision</code><button type="button" class="sm" data-copy="https://data-api.binance.vision">Copy</button></div>
+        <p class="small muted">Only ntfy.sh is needed in the default Native mode. The other two are for the optional website-signal mode.</p>
+      </section>
+      <details class="sg guide" open>
+        <summary>4. Install on the Windows VPS</summary>
+        <ol class="small">
+          <li>Install MT5 from your broker, log in to the <b>demo</b> account (you type the password in MT5 only).</li>
+          <li>MT5: <b>File &gt; Open Data Folder</b> &gt; <code>MQL5</code> &gt; <code>Experts</code>, paste <code>QM_DeskBot.mq5</code>. Press <b>F4</b>, open it, <b>F7</b> to compile (0 errors).</li>
+          <li>Add the WebRequest URLs from step 3, then restart MT5.</li>
+          <li>Open an <b>XAUUSD M15</b> chart, drag <b>QM_DeskBot</b> on it, tick <b>Allow Algo Trading</b>, paste the 3 inputs from step 2 on the Inputs tab (InpHbTopic, InpCmdTopic, InpPin), OK.</li>
+          <li>Turn the toolbar <b>Algo Trading</b> button green. In 15-60 s this page shows <b>ONLINE</b>. Leave MT5 open on the VPS.</li>
+          <li>Defaults for a $50 demo: 0.01 lot, one trade at a time, max SL risk 15% of balance (skips and logs if higher), max spread 60 pts. Cent account? Set Account = Cent above.</li>
+        </ol>
+        <p class="small muted">The EA finds QM setups itself on closed M15 bars (1h trend filter, same rules as the Plan tab, but on your broker's candles, so levels can differ slightly). Commands are signed with your PIN and expire after 3 minutes. The iPhone MT5 app cannot run EAs.</p>
+      </details>
+      <details class="sg">
+        <summary>Optional: website signal feed (EA source = Website or Both)</summary>
+        <div class="athead"><span class="cap">Scanner &middot; QM</span><span id="sigFeed" class="small muted">loading...</span></div>
+        <div id="sigCard" class="sigcard"><div class="skeleton"><i></i><i></i><i></i></div></div>
+        <div class="sigacts"><button id="sigChart" type="button" class="sec sm">Show QM on chart</button><button id="sigRefresh" type="button" class="ghost sm">Refresh</button></div>
+        <p class="small muted">Signal URL:</p>
+        <div class="copyrow"><code id="sigUrl"></code><button id="copySig" type="button" class="sm">Copy</button></div>
+        <p class="small muted">Updated by GitHub Actions every ~5 min (often 5-15 min late). PAXG prices, converted by the EA.</p>
+      </details>
+    </div>
     <div id="tab-chat" class="tab chat">
       <div class="chathead"><span class="ct">Desk assistant</span><button id="chatClear" type="button" class="ghost sm" title="Clear chat">Clear chat</button></div>
       <div id="chatLog" aria-live="polite"></div>
@@ -129,7 +171,7 @@
       <tr><td><kbd>0</kbd></td><td>Auto (best confluence)</td></tr>
       <tr><td><kbd>E</kbd></td><td>Pine export</td></tr>
       <tr><td><kbd>C</kbd></td><td>Clear drawings</td></tr>
-      <tr><td><kbd>P</kbd> <kbd>L</kbd> <kbd>M</kbd></td><td>Plan · strategy List · chat Messages</td></tr>
+      <tr><td><kbd>P</kbd> <kbd>L</kbd> <kbd>M</kbd> <kbd>T</kbd></td><td>Plan · strategy List · chat Messages · Trade (MT5 signal)</td></tr>
       <tr><td><kbd>/</kbd></td><td>Focus chat input</td></tr>
       <tr><td><kbd>S</kbd></td><td>Settings</td></tr>
       <tr><td><kbd>?</kbd></td><td>This help</td></tr>
@@ -139,13 +181,14 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/config.js?v=5"></script>
-<script src="js/engine.js?v=5"></script>
-<script src="js/knowledge.js?v=5"></script>
-<script src="js/faq.js?v=5"></script>
-<script src="js/pine.js?v=5"></script>
-<script src="js/data.js?v=5"></script>
-<script src="js/chart.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/engine.js?v=7"></script>
+<script src="js/knowledge.js?v=7"></script>
+<script src="js/faq.js?v=7"></script>
+<script src="js/pine.js?v=7"></script>
+<script src="js/data.js?v=7"></script>
+<script src="js/chart.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
+<script src="js/bot.js?v=7"></script>
 </body>
 </html>

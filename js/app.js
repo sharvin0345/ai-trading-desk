@@ -35,6 +35,7 @@
   function md(s) {
     return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)\s*[-*] (.+)/g, '$1&bull; $2').replace(/(^|\n)#{1,4} (.+)/g, '$1<b>$2</b>').replace(/\n/g, '<br>');
   }
+  window.ATD_toast = function (m, b) { toast(m, b ? true : undefined); };
   function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad === 'good' ? ' good' : bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 4500); }
   function dp() { return state.candles.length ? E.decimals(state.candles[state.candles.length - 1].close) : 2; }
   function f(v) { return isFinite(v) ? Number(v).toFixed(dp()) : '-'; }
@@ -48,6 +49,7 @@
   function showTab(name) {
     Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('active', x.dataset.tab === name); });
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('active', x.id === 'tab-' + name); });
+    if (name === 'auto') { if (window.AUTO) window.AUTO.refresh(); if (window.BOT) window.BOT.refresh(); }
   }
   function toChart() { if (window.innerWidth < 981) window.scrollTo({ top: 0, behavior: 'smooth' }); }
   function addViewLink(msgEl) { var b = document.createElement('button'); b.type = 'button'; b.className = 'viewchart'; b.textContent = 'View on chart \u2191'; b.onclick = toChart; msgEl.appendChild(b); }
@@ -552,6 +554,50 @@
     $('exportX').onclick = function (e) { e.preventDefault(); $('exportDlg').close(); };
   }
 
+  // ---------- auto-trade tab: shows the MT5 EA signal ----------
+  var AUTO = window.AUTO = { sig: null, err: null, at: 0, timer: 0, tick: 0 };
+  function sigUrl() { return (window.ATD_CONFIG && window.ATD_CONFIG.signalUrl) || ''; }
+  AUTO.refresh = function () {
+    var url = sigUrl(); if (!url) return;
+    var feed = $('sigFeed'); feed.textContent = 'checking...';
+    return fetch(url + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) { AUTO.sig = null; AUTO.err = 'not-started'; return; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json().then(function (j) { AUTO.sig = j; AUTO.err = null; });
+    }).catch(function (e) { AUTO.err = 'Could not load the signal (' + (e.message || e) + ')'; }).then(function () { AUTO.at = Date.now(); renderSignal(); });
+  };
+  function ago(sec) { sec = Math.max(0, Math.round(sec)); return sec < 90 ? sec + 's' : sec < 5400 ? Math.round(sec / 60) + ' min' : Math.round(sec / 3600) + ' h'; }
+  function renderSignal() {
+    var el = $('sigCard'), s = AUTO.sig, now = Math.floor(Date.now() / 1000), feed = $('sigFeed');
+    if (!el) return;
+    feed.textContent = AUTO.at ? 'updated ' + ago((Date.now() - AUTO.at) / 1000) + ' ago' : '';
+    if (AUTO.err === 'not-started') { el.innerHTML = '<div class="sigbox none"><b>NO FEED YET</b><p class="small muted">The first scan creates the feed (runs every 5 min). Try again shortly.</p></div>'; return; }
+    if (AUTO.err) { el.innerHTML = '<div class="sigbox none"><b>OFFLINE</b><p class="small err">' + esc(AUTO.err) + '</p></div>'; return; }
+    if (!s) { el.innerHTML = '<div class="skeleton"><i></i><i></i><i></i></div>'; return; }
+    var fp = function (v) { return Number(v).toFixed(2); };
+    if (s.status !== 'live') {
+      el.innerHTML = '<div class="sigbox none"><div class="sigtop"><span class="badge">NO LIVE QM SIGNAL</span></div><p class="small muted">' + esc(s.reason || 'Waiting for a QM setup that passes the filters.') + '</p><p class="small muted">The EA stays idle and cancels any unfilled pending order from an older signal.</p></div>';
+      return;
+    }
+    var left = s.expiresAt - now, expired = left <= 0, buy = s.side === 'BUY';
+    el.innerHTML = '<div class="sigbox ' + (expired ? 'exp' : buy ? 'long' : 'short') + '">'
+      + '<div class="sigtop"><span class="badge ' + (expired ? '' : buy ? 'up' : 'dn') + '">' + (expired ? 'EXPIRED' : 'LIVE') + '</span><b>' + esc(s.label) + '</b><span class="side ' + (buy ? 'up' : 'dn') + '">' + esc(s.side) + '</span></div>'
+      + '<div class="sigtype">' + esc(s.orderType.toUpperCase()) + ' &middot; confidence <b>' + s.confidence + '%</b> &middot; R:R ' + s.rr + '</div>'
+      + '<table class="sigtbl"><tr><td>Entry</td><td>' + fp(s.entry) + '</td></tr><tr><td>Stop loss</td><td>' + fp(s.sl) + '</td></tr><tr><td>TP1 / TP2 / TP3</td><td>' + fp(s.tp1) + ' / ' + fp(s.tp2) + ' / ' + fp(s.tp3) + '</td></tr>'
+      + '<tr><td>Created</td><td>' + esc(window.fmtMYT(s.createdAt, true)) + ' MYT</td></tr><tr><td>Expires</td><td>' + esc(window.fmtMYT(s.expiresAt, true)) + ' MYT &middot; ' + (expired ? 'expired' : 'in ' + ago(left)) + '</td></tr></table>'
+      + '<p class="small muted">Levels are ' + esc(s.source || 'PAXGUSDT') + ' prices (ref ' + fp(s.refPrice) + '). The EA converts them to your broker\'s XAUUSD and never trades the same id twice.<br>id <code>' + esc(s.id) + '</code></p></div>';
+  }
+  function initAuto() {
+    $('sigUrl').textContent = sigUrl();
+    $('sigRefresh').onclick = function () { AUTO.refresh(); };
+    $('sigChart').onclick = function () { prefs.strategy = 'qm'; savePrefs(); analyze('qm'); showTab('plan'); toChart(); };
+    $('copySig').onclick = function () { copyText(sigUrl()); };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'), function (b) { b.onclick = function () { copyText(b.dataset.copy); }; });
+    setInterval(function () { if ($('tab-auto').classList.contains('active')) { AUTO.tick++; renderSignal(); if (AUTO.tick % 15 === 0) AUTO.refresh(); } }, 2000);
+    AUTO.refresh();
+  }
+  function copyText(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Copied'); }, function () { toast('Copy failed', true); }); }
+
   // ---------- keyboard, install hint, service worker ----------
   function initKeys() {
     var order = ['auto'].concat(E.STRATEGIES.map(function (x) { return x.id; })), tfk = Object.keys(D.TF);
@@ -573,6 +619,7 @@
       else if (k === 'p' || k === 'P') showTab('plan');
       else if (k === 'l' || k === 'L') showTab('strats');
       else if (k === 'm' || k === 'M') showTab('chat');
+      else if (k === 't' || k === 'T') showTab('auto');
       else if (k === '/') { showTab('chat'); $('chatInput').focus(); }
       else if (k === '?') $('helpDlg').showModal();
       else hit = false;
@@ -592,7 +639,7 @@
   window.addEventListener('DOMContentLoaded', function () {
     if (!window.LightweightCharts) { document.body.insertAdjacentHTML('afterbegin', '<div class="fatal">Chart library failed to load - check your connection and reload.</div>'); return; }
     view = new window.ChartView($('chart'));
-    initControls(); initSettings(); initExport(); initKeys(); initInstall();
+    initControls(); initSettings(); initExport(); initKeys(); initInstall(); initAuto();
     $('retryBtn').onclick = function () { loadMarket(); };
     window.addEventListener('online', function () { if (!state.candles.length || $('chartErr').hidden === false) loadMarket(); });
     restoreChat();

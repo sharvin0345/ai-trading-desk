@@ -1,1 +1,1 @@
-window.ATD_CONFIG = { ntfyTopic: 'aidesk-sharvin-676hnppg2r', alertsTimeframe: '15m', alertsMinConfidence: 70 };
+window.ATD_CONFIG = { ntfyTopic: 'aidesk-sharvin-676hnppg2r', alertsTimeframe: '15m', alertsMinConfidence: 70, signalUrl: 'https://raw.githubusercontent.com/sharvin0345/ai-trading-desk/signal/signal.json' };

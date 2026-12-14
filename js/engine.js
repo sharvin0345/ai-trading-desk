@@ -528,6 +528,7 @@
       reasons: [label + ': ' + (bullQ ? 'lower low (head ' + rnd(q.head.price, ctx.dp) + ') then close above ' : 'higher high (head ' + rnd(q.head.price, ctx.dp) + ') then close below ') + rnd(q.mid.price, ctx.dp), 'Entry at QML (left shoulder) ' + rnd(L, ctx.dp) + (q.filled < 0 ? ' - first retest' : ' - already retested once'), 'Stop beyond the head'],
       targets: qmTargets(ctx, dir, L)
     });
+    if (plan) plan.anchor = Math.round(q.head.time / 60) + '-' + Math.round(ctx.c[q.brk].time / 60);
     return { zones: [dr.zone], markers: dr.markers, lines: [dr.line], plan: plan };
   }
   function latestQM(ctx, dir, needValid) {
@@ -570,6 +571,7 @@
         targets: qmTargets(ctx, dir, H)
       });
     }
+    if (plan) plan.anchor = Math.round(q.head.time / 60) + '-' + Math.round(c[q.failAt].time / 60);
     return { zones: zones, markers: markers, lines: [dr.line], plan: plan, label: lbl, note: stopped ? 'Flip trade already stopped out' : null };
   }
   function findTrendline(ctx) {
