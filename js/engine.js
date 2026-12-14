@@ -498,7 +498,7 @@
       var p = r.plan, bonus = 0, conf = [];
       results.forEach(function (o) {
         if (o === r) return;
-        var hit = o.zones.some(function (z) { return p.entry <= z.top + tol && p.entry >= z.bottom - tol; });
+        var hit = o.zones.some(function (z) { var zc = zoneColor(z.type), against = (zc === '#22c55e' && p.direction === 'short') || (zc === '#ef4444' && p.direction === 'long'); return !against && p.entry <= z.top + tol && p.entry >= z.bottom - tol; });
         if (hit) { bonus += 4; conf.push(o.name + ' zone at entry'); }
         if (o.plan) { if (o.plan.direction === p.direction) { bonus += 2; conf.push(o.name + ' agrees (' + p.direction + ')'); } else bonus -= 3; }
       });
@@ -511,7 +511,7 @@
       zones = best.zones.slice(); markers = best.markers.slice(); levels = best.levels || []; lines = best.lines || [];
       results.forEach(function (o) {
         if (o === best) return;
-        o.zones.forEach(function (z) { if (best.plan.entry <= z.top + tol && best.plan.entry >= z.bottom - tol) zones.push(z); });
+        o.zones.forEach(function (z) { var zc = zoneColor(z.type), against = (zc === '#22c55e' && best.plan.direction === 'short') || (zc === '#ef4444' && best.plan.direction === 'long'); if (!against && best.plan.entry <= z.top + tol && best.plan.entry >= z.bottom - tol) zones.push(z); });
       });
       var smc = results.filter(function (r) { return r.id === 'smc'; })[0];
       if (smc && best.id !== 'smc') markers = markers.concat(smc.markers.slice(-4));
