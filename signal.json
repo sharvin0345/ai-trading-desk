@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "status": "none",
+  "reason": "filtered: conf 50 < 60",
+  "lastId": "qm-s-s-29970390-29970645",
+  "source": "PAXGUSDT",
+  "timeframe": "15m"
+}
